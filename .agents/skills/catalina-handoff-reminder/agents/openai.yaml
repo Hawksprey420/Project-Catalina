@@ -1,0 +1,4 @@
+interface:
+  display_name: "Catalina Handoff Reminder"
+  short_description: "Resume from verified repository state"
+  default_prompt: "Use $catalina-handoff-reminder to reconcile the current task with Git and identify the next action."

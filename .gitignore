@@ -34,3 +34,15 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local tools and private evidence
+__pycache__/
+*.py[cod]
+.venv/
+.env.*
+!.env.example
+/private/
+/evidence-local/
+/provider-exports/
+/playwright-report/
+/test-results/

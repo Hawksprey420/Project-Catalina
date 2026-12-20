@@ -1,0 +1,4 @@
+interface:
+  display_name: "Catalina Phase Handoff"
+  short_description: "Check phase evidence and advancement"
+  default_prompt: "Use $catalina-phase-handoff to reconcile the current task with Git and identify the next action."

@@ -4,9 +4,9 @@
 
 ## Current state
 
-- Active phase 00 on phase-00-research, based on dev-branch 65da323. Starting 00A.
+- Active phase 00 on phase-00-research, based on dev-branch 65da323. [Research baseline](research/baseline.md) assembled.
 - Latest final handoff: none. Next permitted phase remains 00 until closure.
-- Next action: Inventory manuscript versions and reconcile scope in 00A.
+- Next action: Verify cross-references, case arithmetic and review evidence before 00F closure.
 
 ## Phase ledger
 

@@ -4,14 +4,13 @@
 
 ## Current state
 
-- Active phase 00 on phase-00-research, based on dev-branch 65da323. [Research baseline](research/baseline.md) assembled.
-- Latest final handoff: none. Next permitted phase remains 00 until closure.
-- Next action: Verify cross-references, case arithmetic and review evidence before 00F closure.
+- Phase 00 research baseline complete at da99237. [Evidence and open questions](research/baseline.md) · [Latest final handoff](phase-00-handoff.md)
+- No active phase, plan or checkpoint. Next permitted phase: 01, organization and payments.
+- Next action: when authorized, prepare the 01A compatibility review against [the synthetic cases](research/acceptance-cases.md).
+- Source gathering and manuscript review continue. Loyverse integration remains in 02. DentaStream remains code review only.
 
 ## Phase ledger
 
-| Phase | Active plan | State | Active checkpoint | Final handoff |
+| Phase | Plan | State | Checkpoint | Final handoff |
 |---|---|---|---|---|
-| 00 | [Research and documentation](phase-00-research-and-documentation-plan.md) | In progress | [Current evidence](phase-00-checkpoint.md) | None |
-
-Organization and payments start in 01. Loyverse POS and reconciliation start in 02. Manuscript and source updates continue throughout.
+| 00 | [Research and documentation](phase-00-research-and-documentation-plan.md) | Complete | [Superseded](phase-00-checkpoint.md) | [00F](phase-00-handoff.md) |

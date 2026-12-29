@@ -1,7 +1,18 @@
 # Catalina work index
 
-[Project boundaries](../AGENTS.md) · [Workflow](../docs/engineering-workflow.md) · [Phase format](../.agents/skills/catalina-phase-handoff/references/artifact-contract.md)
+[Master implementation plan](master-implementation-plan.md) · [Project boundaries](../AGENTS.md) · [Engineering workflow](../docs/engineering-workflow.md) · [Phase contract](../.agents/skills/catalina-phase-handoff/references/artifact-contract.md)
 
-No numbered phase, checkpoint or final handoff exists yet. The first phase number is 0. Add links here when a task spans sessions or a numbered plan is adopted.
+## Current state
 
-Suggested first implementation task: write a synthetic two-organization test in which one organization submits a report to a named recipient. Verify that the recipient can read that version and cannot open its underlying receipts, later drafts or another organization's reports.
+- Planning baseline on `dev-branch` from `efd7125`. The master plan covers 00–10. Phase 00 is prepared for review.
+- Active phase, plan and checkpoint: none. Latest final handoff: none.
+- Next permitted phase: **00 only**. Phase 01 requires a complete 00 handoff. Continuous manuscript and source updates carry forward.
+- Next action: when implementation starts, activate [Phase 00](phase-00-research-and-documentation-plan.md) and inventory the source versions in 00A.
+
+## Phase ledger
+
+| Phase | Plan | State | Checkpoint | Final handoff |
+|---|---|---|---|---|
+| 00 | [Research and documentation](phase-00-research-and-documentation-plan.md) | Ready, preparation only | None | None |
+
+Organization and payments start in 01. Loyverse POS integration and reconciliation start in 02. Design the two-organization report access test in 00E and exercise it against delivered versions in 04.

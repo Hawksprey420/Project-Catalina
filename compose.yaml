@@ -1,0 +1,21 @@
+services:
+  postgres:
+    container_name: catalina-01a-pg
+    image: postgres:18.7
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:15432:5432"
+    environment:
+      POSTGRES_USER: ${PGUSER_ADMIN:-postgres}
+      POSTGRES_PASSWORD: ${PGPASSWORD_ADMIN:-catalina_local_admin_only}
+      POSTGRES_DB: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - catalina_01a_pgdata:/var/lib/postgresql
+
+volumes:
+  catalina_01a_pgdata:

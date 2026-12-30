@@ -6,7 +6,7 @@
 
 Project Catalina is a proposed platform for PalSU student organizations to manage activities, track collections and merchandise, submit reports, and hand over unfinished work when officers change.
 
-> **Project status** — Proposal and engineering setup. This branch contains contributor guidance and tested handoff tools. There is no runnable application or live payment integration yet. The planned demonstration uses synthetic records only.
+> **Project status** — Proposal and engineering setup. This branch contains contributor guidance and tested handoff tools. A [disposable SQLite comparison](docs/01a-comparison.md) runs locally. The application stack remains undecided and there is no live payment integration. The planned demonstration uses synthetic records only.
 
 ## Who can see what?
 

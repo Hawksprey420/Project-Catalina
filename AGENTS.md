@@ -1,6 +1,6 @@
 # Project Catalina
 
-Catalina is a proposed multi-organization collections and reporting prototype for Palawan State University. The pilot, payment channels and integrations remain proposals until separately approved and verified. This repository currently has engineering tooling only.
+Catalina is a proposed multi-organization collections and reporting prototype for Palawan State University. The pilot, payment channels and integrations remain proposals until separately approved and verified. This repository contains engineering tooling and a disposable local database comparison.
 
 ## Start here
 

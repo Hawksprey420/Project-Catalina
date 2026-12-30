@@ -1,8 +1,7 @@
 ---
 artifact: phase-plan
 phase: 1
-status: ready
-preparation_only: true
+status: in_progress
 master: plans/master-implementation-plan.md
 previous_handoff: plans/phase-00-handoff.md
 ---

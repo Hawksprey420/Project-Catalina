@@ -1,14 +1,33 @@
+import Link from 'next/link'
+import { AppShell } from '@/components/AppShell'
+
 export default function HomePage() {
   return (
-    <main style={{ maxWidth: '42rem', margin: '3rem auto', padding: '0 1rem', fontFamily: 'system-ui, sans-serif', lineHeight: 1.5 }}>
-      <h1>Project Catalina: 01A Local Baseline</h1>
+    <AppShell>
+      <h1>Project Catalina: Local 01A and 01B Baseline</h1>
       <p>
-        Synthetic local-only verification runtime. Organization isolation, duplicate-write protection,
-        and database recovery are verified through the automated 01A suite against PostgreSQL 18.7.
+        This local runtime verifies PostgreSQL 18.7 row isolation, organization registration requests,
+        scoped memberships, and term-bounded officer appointments using synthetic accounts only.
       </p>
-      <p>
-        Runtime check: <a href="/api/health">/api/health</a>
-      </p>
-    </main>
+      <section className="panel">
+        <h2>Available workflows</h2>
+        <ul>
+          <li>
+            <Link href="/signin">Sign in</Link> with a synthetic test account.
+          </li>
+          <li>
+            <Link href="/requests">Organization requests</Link>: submit a request, review pending
+            applications, and handle stale approval or rejection decisions.
+          </li>
+          <li>
+            <Link href="/organizations">Organizations</Link>: inspect your active organization,
+            effective roles, memberships, terms, and appointment history.
+          </li>
+          <li>
+            <a href="/api/health">Health check</a>: verify non-owner PostgreSQL runtime status.
+          </li>
+        </ul>
+      </section>
+    </AppShell>
   )
 }

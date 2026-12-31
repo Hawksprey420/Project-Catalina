@@ -80,6 +80,75 @@ export async function withOrgTx<T>(
   }
 }
 
+export async function withAuthUserTx<T>(
+  pool: Pool,
+  authUserId: string,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    await client.query("SELECT set_config('app.auth_user_id', $1, true)", [authUserId])
+    const result = await fn(client)
+    await client.query('COMMIT')
+    return result
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
+export async function withPersonTx<T>(
+  pool: Pool,
+  personId: string,
+  fn: (client: PoolClient) => Promise<T>,
+  now?: Date,
+): Promise<T> {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    await client.query(
+      "SELECT set_config('app.person_id', $1, true), set_config('app.now', $2, true)",
+      [personId, now ? now.toISOString() : ''],
+    )
+    const result = await fn(client)
+    await client.query('COMMIT')
+    return result
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
+export async function withPersonOrgTx<T>(
+  pool: Pool,
+  personId: string,
+  orgId: string,
+  fn: (client: PoolClient) => Promise<T>,
+  now?: Date,
+): Promise<T> {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    await client.query(
+      "SELECT set_config('app.person_id', $1, true), set_config('app.org_id', $2, true), set_config('app.now', $3, true)",
+      [personId, orgId, now ? now.toISOString() : ''],
+    )
+    const result = await fn(client)
+    await client.query('COMMIT')
+    return result
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
 export interface PreflightReport {
   current_database: string
   current_user: string
@@ -129,11 +198,21 @@ let cachedRuntimePool: Pool | null = null
 let cachedAuthPool: Pool | null = null
 
 export function getRuntimePool(): Pool {
-  if (!cachedRuntimePool) cachedRuntimePool = createRuntimePool()
+  if (!cachedRuntimePool) {
+    cachedRuntimePool = createRuntimePool()
+    cachedRuntimePool.on('error', () => {
+      // Prevent unhandled emitter crash when a disposable test database is reset.
+    })
+  }
   return cachedRuntimePool
 }
 
 export function getAuthPool(): Pool {
-  if (!cachedAuthPool) cachedAuthPool = createAuthPool()
+  if (!cachedAuthPool) {
+    cachedAuthPool = createAuthPool()
+    cachedAuthPool.on('error', () => {
+      // Prevent unhandled emitter crash when a disposable test database is reset.
+    })
+  }
   return cachedAuthPool
 }

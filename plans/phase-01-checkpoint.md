@@ -2,61 +2,64 @@
 artifact: phase-checkpoint
 phase: 1
 status: in_progress
-sequence: 3
+sequence: 4
 plan: plans/phase-01-organization-and-payments-plan.md
-head_commit: 07c2caa2d1506dd4dbac827cd3717125438cd4ed
+head_commit: a0d44edd43246ba745bbf7ebb11992b83fb80be8
 working_tree: clean
-updated_at: 2026-12-31T04:38:00+08:00
+updated_at: 2027-01-01T01:48:00+08:00
 ---
 
 # Phase 01 · Organization and payments
 
 ## Completed Tasks
 
-- Verified Phase 00 handoff (`da99237`) and `catalina-p01` workspace (`b9850f7`). Preserved activation edits and `comparison/` artifacts intact.
-- Fixed NTFS ACL on `D:\DockerDesktop\docker_data.vhdx`, started Docker Engine `29.10.2`, pulled `postgres:18.7`, and launched loopback-only `catalina-01a-pg` on `127.0.0.1:15432` (volume `/var/lib/postgresql`).
-- Implemented and verified **01A** runnable baseline: `compose.yaml`, `.env.example`, `package.json` + `package-lock.json`, `tsconfig.json`, `next.config.ts`, `vitest.config.ts`, `db/migrations/0001_init.sql`, `db/seed.sql`, `scripts/db-ops.ts`, `src/lib/{db-guard,db,auth}.ts`, `src/app/{layout,page}.tsx`, `src/app/api/{health,auth/[...all]}/route.ts`, `tests/{01a,scaffold}.test.ts`.
-- Updated [01A decision record and runbook](../docs/01a-comparison.md).
+- **01A committed** at `07c2caa` (baseline) and `a82c625` (checkpoint) on `phase-01-organization-payments` using PostgreSQL `18.7` (`127.0.0.1:15432`) + Next.js `16.5.3` + `pg` + `better-auth`. `db/migrations/0001_init.sql` and `db/seed.sql` remain unmodified.
+- **01B committed** at `a0d44ed` (organization requests, memberships, terms, and term-bounded appointments):
+  - `db/migrations/0002_organizations_memberships_terms.sql` (additive `organizations` cols, `people`, `organization_requests`, `organization_request_audit`, `memberships`, `terms`, `appointments`, `FORCE ROW LEVEL SECURITY` on all 6 new tables, non-recursive `SECURITY DEFINER` helpers with pinned `search_path`, terminal-immutability trigger `P0001`, overlapping-treasurer exclusion trigger `23P01`, self-approval ban `reviewer_person_id <> applicant_person_id`, historical inactive-member attribution).
+  - `src/lib/{clock,organizations,session,seed-01b,http}.ts`, `scripts/seed-01b.ts`, additive pool helpers + idle `error` listeners in `src/lib/db.ts`.
+  - 8 API routes under `src/app/api/{session,requests,organizations}/**` with `readSameOriginJson` CSRF/Origin + `Content-Type: application/json` enforcement and `DELETE /api/session/org` cookie cleanup.
+  - Minimal `antislop` Mode 1 UI screens (`/`, `/signin`, `/requests`, `/organizations`, `src/components/AppShell.tsx`, `src/app/globals.css`), honestly labeled `draft without direction (ENERGY 1 / RHYTHM 1 / MOTION 1)`.
+  - Tests: `tests/01b.test.ts` (5/5) + independent `tests/acceptance/01b.test.ts` (12/12, authored by `Gemini Helium (High)` subagent).
 
 ## Current Task
 
-**01A committed at `07c2caa`, verified, and independently reproduced.** Ready to start `01B` once Hawksprey confirms `antislop` Mode 1/2 and design direction. No `01B` work started.
+**01B committed at `a0d44ed`.** Ready to start `01C` (authorization matrix and isolation hardening). No `01C` work started.
 
 ## Repository State
 
-Branch `phase-01-organization-payments` with `01A` committed at `07c2caa` (working tree clean after this checkpoint commit).
-- Local `.env` remains gitignored with random loopback passwords/secret; zero secrets committed or tracked.
+Branch `phase-01-organization-payments` at `a0d44ed`, clean working tree (checkpoint commit records this state):
+- Committed in `a0d44ed` (26 files): modified `package.json`, `src/lib/db.ts`, `src/app/layout.tsx`, `src/app/page.tsx`; added `db/migrations/0002_organizations_memberships_terms.sql`, `scripts/seed-01b.ts`, `src/lib/{clock,http,organizations,seed-01b,session}.ts`, `src/components/AppShell.tsx`, `src/app/globals.css`, `src/app/{signin,requests,organizations}/page.tsx`, `src/app/api/{session/context,session/org,requests,requests/[id]/decision,organizations/[orgId],organizations/[orgId]/memberships,organizations/[orgId]/terms,organizations/[orgId]/appointments}/route.ts`, `tests/01b.test.ts`, `tests/acceptance/01b.test.ts`.
+- Untouched: `AGENTS.md`, `db/migrations/0001_init.sql`, `db/seed.sql`, `comparison/*`.
 
 ## Verification Evidence
 
-- **RED check first:** `npm test` failed cleanly before `.env` existed (`Missing required environment variable: PGHOST`), proving fail-closed target checks; `tests/scaffold.test.ts` passed `3/3`.
-- **Two real defects caught & fixed during implementation:** (1) `obj_description` -> `shobj_description` for PostgreSQL database comments in `scripts/db-ops.ts`; (2) `FORCE ROW LEVEL SECURITY` blocked `catalina_migrator` itself until explicit `FOR ALL TO catalina_migrator` policies were added in `db/migrations/0001_init.sql`.
-- **Author GREEN run (`01A` suite):** `npm test` `15/15 PASS` (`2.15s`): pre-flight (`rolsuper=false`, `rolbypassrls=false`, `owned_tables=0`, `unprotected_tables=0`), PG-01..PG-04 (own-org read + zero foreign rows/counts), PG-05..PG-06 (`unknown` & foreign writes -> `42501`), PG-07 (unauthorized retry on existing key -> `42501`, no payload leak), PG-08 (two separate PG connections racing `(A, race)` -> 1 `committed`, 1 `23505`), PG-09 (multi-statement rollback), PG-10 (empty-string ID -> `23514`), PG-11 (post-`COMMIT` pooled client leaks zero rows), PG-13 (`pg_dump`/`psql` into separate `catalina_01a_restore_test`, pre-flight safe, snapshot diff exact, replay `23505`), PG-14 (remote host, non-allowlisted DB, query/fragment override, same-DB restore, 0-byte & non-empty existing file refusal), 4 negative-control tamper proofs on `catalina_01a_tamper_test` (owner pre-flight fail, disabled RLS leak caught, dropped PK duplicate caught, `set_config(..., false)` bleed caught), scaffold/secret/docs-hygiene checks.
-- **Build, restart & Better Auth round-trip:** `npm run typecheck` `0 errors`; `npm run build` `9971.75 ms`; cold start `1224.19 ms`, `GET /` `200`, `GET /api/health` `200` (`nonOwnerVerified: true`), `POST /api/auth/sign-up/email` `200`, `GET /api/auth/get-session` returned user + 1 cookie; `docker restart catalina-01a-pg` `2900.93 ms` (`healthy`), warm start `1215.01 ms`, session persisted across full DB+app restart, **direct `DELETE FROM auth.session` revoked session immediately (`null`)**; durable rows `A|A1, A|race, B|B1`.
-- **Independent fresh-operator reproduction (`Gemini Helium (High)` subagent, separate clean `%TEMP%\catalina-01a-repro-13342f12` copy, `npm ci`):** `npm ci` `28356 ms`, `db:reset` `228.93 ms` (`1049 ms` wall), `npm test` `15/15 PASS` (`2.07s`), `typecheck` `4320 ms`, `build` `9547 ms`, `db:backup-restore` `backupMs=169.2`, `restoreMs=334.97`, `bytes=18865`, cold start + `/api/health` `200` (`1933 ms`), temp dirs and port `3102` cleaned.
+- **RED check first:** `npx vitest run tests/01b.test.ts` failed before applying `0002` (`relation "public.people" does not exist`).
+- **Independent review (`Gemini Carbon (High)`):** caught missing CSRF/Origin + `Content-Type` checks on custom `POST` routes, stale `catalina_active_org` cookie / dead single-option `Switch` button, platform-reviewer self-approval gap, malformed-JSON `500` error leak, missing `/organizations` loading/empty/error/stale-admin states, `decided_at` omission, `NODE_ENV` test-clock guard, and non-deterministic `tests/01b.test.ts` setup. All fixed and re-verified. Also fixed RLS `FOR UPDATE` interaction so self-approval returns `403 FORBIDDEN` cleanly while preserving the strict `USING` policy.
+- **Combined Vitest suite (`npm test`):** **`32/32 PASS` (`11.48s`)** — `tests/01b.test.ts` (`5/5`), `tests/acceptance/01b.test.ts` (`12/12`, incl. concurrent `23P01` treasurer race, bidirectional `FOR UPDATE` contention, reversed B/A symmetry, 1ms Manila midnight cutoff `15:59:59.999Z`/`16:00:00.000Z`/`16:00:00.001Z`, vacancy variant), `tests/01a.test.ts` (`12/12`), `tests/scaffold.test.ts` (`3/3`).
+- **Build & typecheck:** `npm run typecheck` `0 errors`; `npm run build` clean (`711ms` compile after final `sign-out` fix).
+- **Live HTTP smoke (`127.0.0.1:3101`):** all 5 pages/health `200`; unauth `/api/session/context` `401`; cross-origin `403`; missing `Origin` `403`; wrong `Content-Type` `400`; malformed JSON `400`; forged org switch `403`; `M -> A` (`["member","treasurer"]`), `M -> B` (`["member"]`), `DELETE /api/session/org` `200`, `POST /api/auth/sign-out` with JSON `{}` `200` (fixed earlier `415`), subsequent `A_ADMIN` login cleanly resolved `activeOrg: "A"`, `requestedOrgDenied: false`.
+- **`antislop` Mode 1 Delivery Gate:** PASS on `R-02` (zero em dashes), `R-03` (44px targets, wrapping, responsive inputs, scrollable tables), `R-23`/`R-38` (explicit synthetic labels), `R-24` (no dead nav links), `R-25` (all contrast pairs `>= 5.01:1` UI / `>= 8.31:1` text), `R-26` (fixed after Carbon review), `R-27` (fixed after Carbon review), `R-32` (`:focus-visible`, labels, live regions), `R-37` (`draft without direction`, `ENERGY 1 / RHYTHM 1 / MOTION 1`), and `antislop-code`.
 
 ## Versions and Digests
 
-- Windows `10.0.26300`, Node `v22.24.0`, npm `10.9.9`, Docker `29.10.2`, PostgreSQL `18.7` (`postgres@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc`), Next.js `16.5.3`, React `19.3.1`, `pg` `8.23.1`, `better-auth` `1.7.32`, TypeScript `5.9.3`, `tsx` `4.23.18`, Vitest `5.1.2`.
-- Earlier SQLite `comparison/` files remain untouched at their seq 2 LF SHA-256 prefixes.
+Unchanged from `01A` (`a82c625`): Windows `10.0.26300`, Node `v22.24.0`, npm `10.9.9`, Docker `29.10.2`, PostgreSQL `18.7`, Next.js `16.5.3`, React `19.3.1`, `pg` `8.23.1`, `better-auth` `1.7.32`, TypeScript `5.9.3`, Vitest `5.1.2`.
 
 ## Decisions
 
-- Selected local-only PostgreSQL `18.7` + Next.js `16.5.3` + `pg` (raw SQL + transactional migrator) + `better-auth` (`emailAndPassword` only, isolated `auth` schema).
-- Bound Docker Postgres to `127.0.0.1:15432` to avoid Windows excluded TCP range `54267-54566` and Binturong's `55322`.
-- Used Antigravity models/subagents only (zero Codex/GPT, zero standalone Claude CLI). Left `AGENTS.md` and `DESIGN.md` untouched pending Hawksprey's `antislop` Mode 1/2 + direction choice before `01B` UI work.
+- Used non-recursive `SECURITY DEFINER` RLS helpers with pinned `SET search_path = public, pg_temp` under `FORCE ROW LEVEL SECURITY`.
+- Applied `antislop` Mode 1 (`draft without direction`, `ENERGY 1 / RHYTHM 1 / MOTION 1`) without silently modifying `AGENTS.md` or creating `DESIGN.md`.
+- Kept 100% inside Antigravity models/subagents (zero Codex/GPT, zero standalone Claude CLI).
 
 ## Known Failures or Blockers
 
-- **No `01A` blockers.**
-- Maintenance note: Node.js 22 LTS EOL is `30 April 2027` (upgrade to Node 24 LTS after `01A`).
-- `db:backup-restore` leaves the generated `%TEMP%\catalina-01a-pg-*\backup.sql` file on disk by design (safe no-overwrite) and prints its path for operator cleanup.
-- Before `01B` UI work: confirm `antislop` Mode 1 (DURING) vs Mode 2 (AFTER) and `DESIGN.md` / `docs/design.md` direction.
+- **No `01B` blockers.**
+- Deferred to `01C` (per plan §5 `01C`): member self-service vs. officer roster scoping on `GET /api/organizations/[orgId]`, binding `app.person_id` inside `SECURITY DEFINER` helper bodies to eliminate raw-SQL boolean oracle, and extending denial matrices across `01D-01F`.
+- Still open from `01A`: Node 22 LTS EOL (`30 April 2027`), design direction (`DESIGN.md` / shadcn registry pick).
 
 ## Next Action
 
-Start `01B` (organization requests, memberships, and terms) on `phase-01-organization-payments` once Hawksprey confirms `antislop` Mode 1/2 and `DESIGN.md` / `docs/design.md` direction.
+Start `01C` (authorization matrix and isolation hardening) and confirm UI component registry / `DESIGN.md` choice if desired.
 
 ## Do Not Repeat
 
-Preserve Phase 00 baseline, `AGENTS.md` activation edits, and `comparison/` history. Keep `catalina-01a-pg` loopback-only and separate from Binturong/Alienista containers. Do not commit `.env`, start `01B`, or deploy without approval.
+Preserve Phase 00, `01A` migration/seed/comparison history, and `AGENTS.md`. Do not commit `.env`, force-push, deploy, or start `01C` without approval.

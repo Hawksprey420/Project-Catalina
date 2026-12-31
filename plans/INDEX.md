@@ -5,10 +5,11 @@
 ## Current state
 
 - Phase 00 research baseline complete at da99237. [Evidence and open questions](research/baseline.md) · [Latest final handoff](phase-00-handoff.md)
-- Active phase 01 · [Organization and payments](phase-01-organization-and-payments-plan.md) · [Checkpoint](phase-01-checkpoint.md) (seq 4). Phase 02 requires a completed 01 handoff.
+- Active phase 01 · [Organization and payments](phase-01-organization-and-payments-plan.md) · [Checkpoint](phase-01-checkpoint.md) (seq 5). Phase 02 requires a completed 01 handoff.
 - `01A` committed at `07c2caa` / `a82c625` on PostgreSQL `18.7` (`127.0.0.1:15432`) + Next.js `16.5.3` + `pg` + `better-auth`. [Decision record and runbook](../docs/01a-comparison.md).
-- `01B` (organization requests, memberships, terms) committed at `a0d44ed` (`32/32` Vitest tests, live CSRF/auth/sign-out HTTP smoke, independent acceptance + security/antislop review fixes).
-- Next action: Start `01C` (authorization matrix and isolation hardening) and confirm UI registry / `DESIGN.md` direction if desired.
+- `01B` (organization requests, memberships, terms) committed at `a0d44ed` / `220746a` and pushed to `origin/main` (`3f8c7a4..220746a`).
+- `01C` (authorization matrix, anti-oracle RLS hardening, scoped roster search/export, UI state invalidation) committed at `81273fe` (`48/48` Vitest tests, live prod/dev HTTP smoke, independent acceptance + security/antislop review fixes). [Matrix](../docs/01c-authorization-matrix.md).
+- Next action: Start `01D` (authorized fees and member balances).
 - Source gathering and manuscript review continue. Loyverse integration remains in 02. DentaStream remains code review only.
 
 ## Phase ledger
@@ -16,4 +17,4 @@
 | Phase | Plan | State | Checkpoint | Final handoff |
 |---|---|---|---|---|
 | 00 | [Research and documentation](phase-00-research-and-documentation-plan.md) | Complete | [Superseded](phase-00-checkpoint.md) | [00F](phase-00-handoff.md) |
-| 01 | [Organization and payments](phase-01-organization-and-payments-plan.md) | In progress | [01B committed](phase-01-checkpoint.md) | None |
+| 01 | [Organization and payments](phase-01-organization-and-payments-plan.md) | In progress | [01C committed](phase-01-checkpoint.md) | None |

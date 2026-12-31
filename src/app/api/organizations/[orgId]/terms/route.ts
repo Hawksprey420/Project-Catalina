@@ -1,6 +1,5 @@
-import { NextResponse } from 'next/server'
 import { getRuntimePool } from '@/lib/db'
-import { jsonError, readSameOriginJson } from '@/lib/http'
+import { jsonError, jsonPrivate, readSameOriginJson } from '@/lib/http'
 import { createTerm } from '@/lib/organizations'
 import { resolveSessionContext } from '@/lib/session'
 
@@ -13,7 +12,7 @@ export async function POST(
   try {
     const ctx = await resolveSessionContext(req)
     if (!ctx) {
-      return NextResponse.json({ ok: false, code: 'UNAUTHORIZED', error: 'Sign in required' }, { status: 401 })
+      return jsonPrivate({ ok: false, code: 'UNAUTHORIZED', error: 'Sign in required' }, { status: 401 })
     }
     const { orgId } = await context.params
     const body = await readSameOriginJson<{ label?: unknown; startsAt?: unknown; endsAt?: unknown }>(req)
@@ -26,7 +25,7 @@ export async function POST(
       endsAt: typeof body?.endsAt === 'string' ? body.endsAt : '',
       now: ctx.now,
     })
-    return NextResponse.json({ ok: true, term }, { status: 201 })
+    return jsonPrivate({ ok: true, term }, { status: 201 })
   } catch (error) {
     return jsonError(error)
   }

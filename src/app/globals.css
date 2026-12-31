@@ -149,6 +149,7 @@ textarea {
 
 .inline-row select {
   width: auto;
+  min-width: 0;
   max-width: 100%;
 }
 
@@ -182,6 +183,8 @@ button:disabled {
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .alert {

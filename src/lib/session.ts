@@ -56,7 +56,7 @@ export async function getSessionContextForPerson(params: {
         `SELECT m.id AS membership_id, m.org_id, o.name AS org_name
          FROM public.memberships m
          JOIN public.organizations o ON o.id = m.org_id
-         WHERE m.person_id = $1 AND m.status = 'active'
+         WHERE m.person_id = $1 AND m.status = 'active' AND o.status = 'active'
          ORDER BY o.id ASC`,
         [params.person.id],
       )

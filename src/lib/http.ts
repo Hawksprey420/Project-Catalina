@@ -36,11 +36,33 @@ export async function readSameOriginJson<T>(req: Request): Promise<T> {
   }
 }
 
+export const PRIVATE_NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, private, max-age=0',
+  Vary: 'Cookie',
+} as const
+
+export function jsonPrivate(data: unknown, init?: ResponseInit) {
+  const headers = new Headers(init?.headers)
+  for (const [key, value] of Object.entries(PRIVATE_NO_STORE_HEADERS)) {
+    headers.set(key, value)
+  }
+  return NextResponse.json(data, { ...init, headers })
+}
+
+export function escapeCsvCell(value: string | number | null | undefined): string {
+  const raw = value === null || value === undefined ? '' : String(value)
+  const neutralized = /^[=+\-@\t\r\n]/.test(raw) ? `'${raw}` : raw
+  if (/[",\r\n]/.test(neutralized)) {
+    return `"${neutralized.replaceAll('"', '""')}"`
+  }
+  return neutralized
+}
+
 export function jsonError(error: unknown) {
   if (error instanceof AppError) {
-    return NextResponse.json({ ok: false, code: error.code, error: error.message }, { status: error.status })
+    return jsonPrivate({ ok: false, code: error.code, error: error.message }, { status: error.status })
   }
-  return NextResponse.json(
+  return jsonPrivate(
     {
       ok: false,
       code: 'INTERNAL_ERROR',

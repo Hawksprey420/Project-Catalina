@@ -1,6 +1,5 @@
-import { NextResponse } from 'next/server'
 import { getRuntimePool } from '@/lib/db'
-import { jsonError } from '@/lib/http'
+import { jsonError, jsonPrivate } from '@/lib/http'
 import { getOrganizationWorkspace } from '@/lib/organizations'
 import { resolveSessionContext } from '@/lib/session'
 
@@ -13,7 +12,7 @@ export async function GET(
   try {
     const ctx = await resolveSessionContext(req)
     if (!ctx) {
-      return NextResponse.json({ ok: false, code: 'UNAUTHORIZED', error: 'Sign in required' }, { status: 401 })
+      return jsonPrivate({ ok: false, code: 'UNAUTHORIZED', error: 'Sign in required' }, { status: 401 })
     }
     const { orgId } = await context.params
     const workspace = await getOrganizationWorkspace({
@@ -22,7 +21,7 @@ export async function GET(
       orgId,
       now: ctx.now,
     })
-    return NextResponse.json({ ok: true, ...workspace })
+    return jsonPrivate({ ok: true, ...workspace })
   } catch (error) {
     return jsonError(error)
   }

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 interface MembershipItem {
   orgId: string
@@ -32,20 +32,26 @@ export function AppShell({
   const [session, setSession] = useState<SessionData | null>(null)
   const [selectedOrg, setSelectedOrg] = useState('')
   const [switchStatus, setSwitchStatus] = useState<string | null>(null)
+  const [switchIsError, setSwitchIsError] = useState(false)
   const [switching, setSwitching] = useState(false)
+  const refreshSeqRef = useRef(0)
 
   const refreshSession = useCallback(async () => {
+    const seq = ++refreshSeqRef.current
     try {
       const res = await fetch('/api/session/context', { cache: 'no-store' })
+      if (seq !== refreshSeqRef.current) return
       if (!res.ok) {
         setSession(null)
         setSelectedOrg('')
         return
       }
       const data = (await res.json()) as SessionData
+      if (seq !== refreshSeqRef.current) return
       setSession(data)
       setSelectedOrg(data.activeOrg?.orgId ?? data.memberships[0]?.orgId ?? '')
     } catch {
+      if (seq !== refreshSeqRef.current) return
       setSession(null)
       setSelectedOrg('')
     }
@@ -57,7 +63,9 @@ export function AppShell({
 
   async function handleSwitch() {
     if (!selectedOrg) return
+    const seq = ++refreshSeqRef.current
     setSwitching(true)
+    setSwitchIsError(false)
     setSwitchStatus('Switching organization...')
     try {
       const res = await fetch('/api/session/org', {
@@ -71,8 +79,12 @@ export function AppShell({
         activeOrg?: MembershipItem
         memberships?: MembershipItem[]
       }
+      if (seq !== refreshSeqRef.current) return
       if (!res.ok || !data.ok) {
+        setSwitchIsError(true)
         setSwitchStatus(data.error ?? 'Switch denied.')
+        await refreshSession()
+        if (onOrgChanged) onOrgChanged()
         return
       }
       setSession((prev) =>
@@ -84,12 +96,17 @@ export function AppShell({
             }
           : prev,
       )
+      setSwitchIsError(false)
       setSwitchStatus(`Active organization: ${data.activeOrg?.orgName ?? selectedOrg}`)
       if (onOrgChanged) onOrgChanged()
     } catch {
+      if (seq !== refreshSeqRef.current) return
+      setSwitchIsError(true)
       setSwitchStatus('Network error while switching organization.')
     } finally {
-      setSwitching(false)
+      if (seq === refreshSeqRef.current) {
+        setSwitching(false)
+      }
     }
   }
 
@@ -97,7 +114,7 @@ export function AppShell({
     <div>
       <div className="draft-banner" role="note">
         <div className="draft-banner-inner">
-          Synthetic local-only prototype (01B). UI status: draft without direction (ENERGY 1 / RHYTHM 1 / MOTION 1).
+          Synthetic local-only prototype (01C). UI status: draft without direction (ENERGY 1 / RHYTHM 1 / MOTION 1).
         </div>
       </div>
       <header className="site-header">
@@ -138,7 +155,12 @@ export function AppShell({
           ) : null}
         </div>
         {switchStatus ? (
-          <div className="draft-banner-inner" role="status" aria-live="polite" style={{ marginTop: '0.5rem' }}>
+          <div
+            className={switchIsError ? 'alert draft-banner-inner' : 'draft-banner-inner'}
+            role={switchIsError ? 'alert' : 'status'}
+            aria-live={switchIsError ? undefined : 'polite'}
+            style={{ marginTop: '0.5rem' }}
+          >
             {switchStatus}
           </div>
         ) : null}

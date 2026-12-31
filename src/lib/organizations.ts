@@ -1,7 +1,13 @@
 import crypto from 'node:crypto'
 import type { Pool } from 'pg'
+import {
+  isActionAllowedForRoles,
+  requireOrgActionInTx,
+  requirePlatformReviewerInTx,
+} from './authorization'
 import { isTermActive } from './clock'
 import { withPersonOrgTx, withPersonTx } from './db'
+import { escapeCsvCell } from './http'
 
 export type AppointmentRole =
   | 'org_admin'
@@ -168,6 +174,10 @@ export async function listOrganizationRequests(params: {
   )
 }
 
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&')
+}
+
 export async function decideOrganizationRequest(params: {
   pool: Pool
   reviewerPersonId: string
@@ -193,13 +203,7 @@ export async function decideOrganizationRequest(params: {
     params.pool,
     params.reviewerPersonId,
     async (tx) => {
-      const reviewerRes = await tx.query(
-        'SELECT public.is_platform_reviewer($1) AS allowed',
-        [params.reviewerPersonId],
-      )
-      if (!reviewerRes.rows[0]?.allowed) {
-        throw new AppError('FORBIDDEN', 'Only a platform reviewer can decide organization requests', 403)
-      }
+      await requirePlatformReviewerInTx(tx, params.reviewerPersonId)
 
       const visible = await tx.query(
         'SELECT applicant_person_id FROM public.organization_requests WHERE id = $1',
@@ -326,30 +330,43 @@ export async function getOrganizationWorkspace(params: {
     params.personId,
     orgId,
     async (tx) => {
-      const memberCheck = await tx.query(
-        'SELECT public.is_active_org_member($1, $2) AS ok',
-        [params.personId, orgId],
-      )
-      if (!memberCheck.rows[0]?.ok) {
-        throw new AppError('FORBIDDEN', 'You do not have active membership in this organization', 403)
-      }
+      const auth = await requireOrgActionInTx(tx, {
+        personId: params.personId,
+        orgId,
+        action: 'org:view_self',
+        now: params.now,
+      })
 
       const orgRes = await tx.query(
         'SELECT id, name, status, approved_request_id, created_at FROM public.organizations WHERE id = $1',
         [orgId],
       )
       if (!orgRes.rowCount || orgRes.rowCount === 0) {
-        throw new AppError('NOT_FOUND', 'Organization not found', 404)
+        throw new AppError('FORBIDDEN', 'Access denied for this organization action', 403)
       }
 
-      const membershipsRes = await tx.query(
-        `SELECT m.id, m.org_id, m.person_id, m.status, m.created_at, p.display_name, p.email
-         FROM public.memberships m
-         JOIN public.people p ON p.id = m.person_id
-         WHERE m.org_id = $1
-         ORDER BY p.display_name ASC, m.id ASC`,
-        [orgId],
-      )
+      const viewScope = isActionAllowedForRoles('org:view_roster', auth.effectiveRoles)
+        ? ('officer_roster' as const)
+        : ('member_self' as const)
+
+      const membershipsRes =
+        viewScope === 'officer_roster'
+          ? await tx.query(
+              `SELECT m.id, m.org_id, m.person_id, m.status, m.created_at, p.display_name, p.email
+               FROM public.memberships m
+               JOIN public.people p ON p.id = m.person_id
+               WHERE m.org_id = $1
+               ORDER BY p.display_name ASC, m.id ASC`,
+              [orgId],
+            )
+          : await tx.query(
+              `SELECT m.id, m.org_id, m.person_id, m.status, m.created_at, p.display_name, p.email
+               FROM public.memberships m
+               JOIN public.people p ON p.id = m.person_id
+               WHERE m.org_id = $1 AND m.person_id = $2
+               ORDER BY p.display_name ASC, m.id ASC`,
+              [orgId, params.personId],
+            )
 
       const termsRes = await tx.query(
         `SELECT id, org_id, label, starts_at, ends_at, created_at
@@ -359,18 +376,32 @@ export async function getOrganizationWorkspace(params: {
         [orgId],
       )
 
-      const apptsRes = await tx.query(
-        `SELECT a.id, a.org_id, a.membership_id, a.term_id, a.role, a.status,
-                a.assigned_by_person_id, a.created_at,
-                m.person_id, m.status AS membership_status, p.display_name, t.label AS term_label, t.starts_at, t.ends_at
-         FROM public.appointments a
-         JOIN public.memberships m ON m.id = a.membership_id AND m.org_id = a.org_id
-         JOIN public.people p ON p.id = m.person_id
-         JOIN public.terms t ON t.id = a.term_id AND t.org_id = a.org_id
-         WHERE a.org_id = $1
-         ORDER BY t.starts_at DESC, a.role ASC, a.id ASC`,
-        [orgId],
-      )
+      const apptsRes =
+        viewScope === 'officer_roster'
+          ? await tx.query(
+              `SELECT a.id, a.org_id, a.membership_id, a.term_id, a.role, a.status,
+                      a.assigned_by_person_id, a.created_at,
+                      m.person_id, m.status AS membership_status, p.display_name, t.label AS term_label, t.starts_at, t.ends_at
+               FROM public.appointments a
+               JOIN public.memberships m ON m.id = a.membership_id AND m.org_id = a.org_id
+               JOIN public.people p ON p.id = m.person_id
+               JOIN public.terms t ON t.id = a.term_id AND t.org_id = a.org_id
+               WHERE a.org_id = $1
+               ORDER BY t.starts_at DESC, a.role ASC, a.id ASC`,
+              [orgId],
+            )
+          : await tx.query(
+              `SELECT a.id, a.org_id, a.membership_id, a.term_id, a.role, a.status,
+                      a.assigned_by_person_id, a.created_at,
+                      m.person_id, m.status AS membership_status, p.display_name, t.label AS term_label, t.starts_at, t.ends_at
+               FROM public.appointments a
+               JOIN public.memberships m ON m.id = a.membership_id AND m.org_id = a.org_id
+               JOIN public.people p ON p.id = m.person_id
+               JOIN public.terms t ON t.id = a.term_id AND t.org_id = a.org_id
+               WHERE a.org_id = $1 AND m.person_id = $2
+               ORDER BY t.starts_at DESC, a.role ASC, a.id ASC`,
+              [orgId, params.personId],
+            )
 
       const appointments = apptsRes.rows.map((row) => {
         const activeNow =
@@ -380,27 +411,229 @@ export async function getOrganizationWorkspace(params: {
         return { ...row, active_now: activeNow }
       })
 
-      const extraRoles = new Set<string>()
-      for (const appt of appointments) {
-        if (appt.person_id === params.personId && appt.active_now) {
-          extraRoles.add(appt.role as string)
-        }
-      }
+      const treasRes = await tx.query(
+        'SELECT public.get_active_org_treasurer_person_id($1) AS person_id',
+        [orgId],
+      )
+      const activeTreasurerPersonId = (treasRes.rows[0]?.person_id as string | null) ?? null
 
-      const activeTreasurer = appointments.find((a) => a.role === 'treasurer' && a.active_now) ?? null
+      const totals =
+        viewScope === 'officer_roster'
+          ? {
+              activeMembers: membershipsRes.rows.filter((m) => m.status === 'active').length,
+              inactiveMembers: membershipsRes.rows.filter((m) => m.status === 'inactive').length,
+              activeOfficers: new Set(
+                appointments.filter((a) => a.active_now).map((a) => a.person_id as string),
+              ).size,
+            }
+          : null
 
       return {
         now: params.now.toISOString(),
         organization: orgRes.rows[0],
-        effectiveRoles: ['member', ...Array.from(extraRoles).sort()],
-        treasurerStatus: activeTreasurer ? 'assigned' : 'vacant',
-        activeTreasurerPersonId: activeTreasurer?.person_id ?? null,
+        viewScope,
+        effectiveRoles: auth.effectiveRoles,
+        allowedActions: auth.allowedActions,
+        treasurerStatus: activeTreasurerPersonId ? ('assigned' as const) : ('vacant' as const),
+        activeTreasurerPersonId,
+        totals,
         memberships: membershipsRes.rows,
         terms: termsRes.rows.map((t) => ({
           ...t,
           active_now: isTermActive(t.starts_at, t.ends_at, params.now),
         })),
         appointments,
+      }
+    },
+    params.now,
+  )
+}
+
+export async function searchOrganizationMembers(params: {
+  pool: Pool
+  personId: string
+  orgId: string
+  query: string
+  limit?: number
+  now: Date
+}) {
+  const orgId = requireNonEmpty(params.orgId, 'orgId')
+  const trimmed = typeof params.query === 'string' ? params.query.trim() : ''
+  const limit = Number.isFinite(params.limit)
+    ? Math.min(Math.max(Math.trunc(params.limit as number), 1), 50)
+    : 20
+
+  return withPersonOrgTx(
+    params.pool,
+    params.personId,
+    orgId,
+    async (tx) => {
+      await requireOrgActionInTx(tx, {
+        personId: params.personId,
+        orgId,
+        action: 'org:search_roster',
+        now: params.now,
+      })
+
+      const pattern = `%${escapeLikePattern(trimmed)}%`
+      const res =
+        trimmed.length === 0
+          ? await tx.query(
+              `SELECT m.id AS membership_id, m.org_id, m.person_id, m.status, p.display_name, p.email
+               FROM public.memberships m
+               JOIN public.people p ON p.id = m.person_id
+               WHERE m.org_id = $1
+               ORDER BY p.display_name ASC, m.id ASC
+               LIMIT $2`,
+              [orgId, limit],
+            )
+          : await tx.query(
+              `SELECT m.id AS membership_id, m.org_id, m.person_id, m.status, p.display_name, p.email
+               FROM public.memberships m
+               JOIN public.people p ON p.id = m.person_id
+               WHERE m.org_id = $1
+                 AND (
+                   p.id ILIKE $2 ESCAPE '\\'
+                   OR p.display_name ILIKE $2 ESCAPE '\\'
+                   OR p.email ILIKE $2 ESCAPE '\\'
+                   OR m.id ILIKE $2 ESCAPE '\\'
+                 )
+               ORDER BY p.display_name ASC, m.id ASC
+               LIMIT $3`,
+              [orgId, pattern, limit],
+            )
+
+      return {
+        orgId,
+        query: trimmed,
+        count: res.rows.length,
+        results: res.rows,
+      }
+    },
+    params.now,
+  )
+}
+
+export async function exportOrganizationTreasurySummary(params: {
+  pool: Pool
+  personId: string
+  orgId: string
+  now: Date
+}) {
+  const orgId = requireNonEmpty(params.orgId, 'orgId')
+  return withPersonOrgTx(
+    params.pool,
+    params.personId,
+    orgId,
+    async (tx) => {
+      await requireOrgActionInTx(tx, {
+        personId: params.personId,
+        orgId,
+        action: 'org:export_treasury',
+        now: params.now,
+      })
+
+      const orgRes = await tx.query(
+        'SELECT id, name, status FROM public.organizations WHERE id = $1',
+        [orgId],
+      )
+      if (!orgRes.rowCount || orgRes.rowCount === 0) {
+        throw new AppError('FORBIDDEN', 'Access denied for this organization action', 403)
+      }
+      const org = orgRes.rows[0] as { id: string; name: string; status: string }
+
+      const memCounts = await tx.query(
+        `SELECT
+           count(*) FILTER (WHERE status = 'active')::int AS active_members,
+           count(*) FILTER (WHERE status = 'inactive')::int AS inactive_members
+         FROM public.memberships
+         WHERE org_id = $1`,
+        [orgId],
+      )
+      const apptsRes = await tx.query(
+        `SELECT a.role, a.status, m.person_id, m.status AS membership_status, t.label AS term_label, t.starts_at, t.ends_at
+         FROM public.appointments a
+         JOIN public.memberships m ON m.id = a.membership_id AND m.org_id = a.org_id
+         JOIN public.terms t ON t.id = a.term_id AND t.org_id = a.org_id
+         WHERE a.org_id = $1
+         ORDER BY t.starts_at DESC, a.role ASC, m.person_id ASC`,
+        [orgId],
+      )
+      const termsRes = await tx.query(
+        'SELECT id, label, starts_at, ends_at FROM public.terms WHERE org_id = $1 ORDER BY starts_at DESC, id ASC',
+        [orgId],
+      )
+
+      const activeAppointments = apptsRes.rows.filter(
+        (r) =>
+          r.status === 'active' &&
+          r.membership_status === 'active' &&
+          isTermActive(r.starts_at, r.ends_at, params.now),
+      )
+
+      const summary = {
+        orgId: org.id,
+        orgName: org.name,
+        orgStatus: org.status,
+        activeMembers: Number(memCounts.rows[0]?.active_members ?? 0),
+        inactiveMembers: Number(memCounts.rows[0]?.inactive_members ?? 0),
+        activeOfficerAppointments: activeAppointments.length,
+        activeOfficers: new Set(activeAppointments.map((r) => r.person_id as string)).size,
+        termCount: termsRes.rows.length,
+        note: 'Synthetic Phase 01C treasury scope summary only; financial ledger rows arrive in 01D-01F.',
+      }
+
+      const generatedAt = params.now.toISOString()
+      const safeFileOrg = org.id.replace(/[^A-Za-z0-9_-]/g, '_')
+      const filename = `catalina-01c-${safeFileOrg}-treasury-scope.csv`
+
+      const lines = [
+        ['record_type', 'org_id', 'org_name', 'key', 'value', 'generated_at']
+          .map(escapeCsvCell)
+          .join(','),
+        ['summary', org.id, org.name, 'active_members', summary.activeMembers, generatedAt]
+          .map(escapeCsvCell)
+          .join(','),
+        ['summary', org.id, org.name, 'inactive_members', summary.inactiveMembers, generatedAt]
+          .map(escapeCsvCell)
+          .join(','),
+        [
+          'summary',
+          org.id,
+          org.name,
+          'active_officer_appointments',
+          summary.activeOfficerAppointments,
+          generatedAt,
+        ]
+          .map(escapeCsvCell)
+          .join(','),
+        ['summary', org.id, org.name, 'active_officers', summary.activeOfficers, generatedAt]
+          .map(escapeCsvCell)
+          .join(','),
+        ['summary', org.id, org.name, 'term_count', summary.termCount, generatedAt]
+          .map(escapeCsvCell)
+          .join(','),
+        ['note', org.id, org.name, 'scope', summary.note, generatedAt].map(escapeCsvCell).join(','),
+        ...activeAppointments.map((r) =>
+          [
+            'active_appointment',
+            org.id,
+            org.name,
+            `${r.role}:${r.person_id}`,
+            r.term_label as string,
+            generatedAt,
+          ]
+            .map(escapeCsvCell)
+            .join(','),
+        ),
+      ]
+
+      return {
+        orgId: org.id,
+        generatedAt,
+        filename,
+        summary,
+        csv: `${lines.join('\r\n')}\r\n`,
       }
     },
     params.now,
@@ -422,13 +655,12 @@ export async function createMembership(params: {
     params.actorPersonId,
     orgId,
     async (tx) => {
-      const adminCheck = await tx.query(
-        'SELECT public.is_active_org_admin($1, $2, $3) AS ok',
-        [params.actorPersonId, orgId, params.now.toISOString()],
-      )
-      if (!adminCheck.rows[0]?.ok) {
-        throw new AppError('FORBIDDEN', 'Active org_admin appointment required', 403)
-      }
+      await requireOrgActionInTx(tx, {
+        personId: params.actorPersonId,
+        orgId,
+        action: 'org:manage_memberships',
+        now: params.now,
+      })
 
       const id = `mem_${crypto.randomUUID().slice(0, 12)}`
       try {
@@ -476,13 +708,12 @@ export async function createTerm(params: {
     params.actorPersonId,
     orgId,
     async (tx) => {
-      const adminCheck = await tx.query(
-        'SELECT public.is_active_org_admin($1, $2, $3) AS ok',
-        [params.actorPersonId, orgId, params.now.toISOString()],
-      )
-      if (!adminCheck.rows[0]?.ok) {
-        throw new AppError('FORBIDDEN', 'Active org_admin appointment required', 403)
-      }
+      await requireOrgActionInTx(tx, {
+        personId: params.actorPersonId,
+        orgId,
+        action: 'org:manage_terms',
+        now: params.now,
+      })
 
       const id = `term_${crypto.randomUUID().slice(0, 12)}`
       try {
@@ -525,13 +756,12 @@ export async function createAppointment(params: {
     params.actorPersonId,
     orgId,
     async (tx) => {
-      const adminCheck = await tx.query(
-        'SELECT public.is_active_org_admin($1, $2, $3) AS ok',
-        [params.actorPersonId, orgId, params.now.toISOString()],
-      )
-      if (!adminCheck.rows[0]?.ok) {
-        throw new AppError('FORBIDDEN', 'Active org_admin appointment required', 403)
-      }
+      await requireOrgActionInTx(tx, {
+        personId: params.actorPersonId,
+        orgId,
+        action: 'org:manage_appointments',
+        now: params.now,
+      })
 
       const memCheck = await tx.query(
         'SELECT status FROM public.memberships WHERE id = $1 AND org_id = $2',
@@ -602,13 +832,12 @@ export async function endAppointment(params: {
     params.actorPersonId,
     orgId,
     async (tx) => {
-      const adminCheck = await tx.query(
-        'SELECT public.is_active_org_admin($1, $2, $3) AS ok',
-        [params.actorPersonId, orgId, params.now.toISOString()],
-      )
-      if (!adminCheck.rows[0]?.ok) {
-        throw new AppError('FORBIDDEN', 'Active org_admin appointment required', 403)
-      }
+      await requireOrgActionInTx(tx, {
+        personId: params.actorPersonId,
+        orgId,
+        action: 'org:manage_appointments',
+        now: params.now,
+      })
 
       const res = await tx.query(
         `UPDATE public.appointments

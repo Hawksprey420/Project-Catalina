@@ -1,15 +1,27 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { AppShell } from '@/components/AppShell'
+
+interface SearchMemberRow {
+  membership_id: string
+  org_id: string
+  person_id: string
+  status: string
+  display_name: string
+  email: string
+}
 
 interface Workspace {
   now: string
   organization: { id: string; name: string; status: string }
+  viewScope: 'member_self' | 'officer_roster'
   effectiveRoles: string[]
+  allowedActions: string[]
   treasurerStatus: 'assigned' | 'vacant'
   activeTreasurerPersonId: string | null
+  totals: { activeMembers: number; inactiveMembers: number; activeOfficers: number } | null
   memberships: Array<{ id: string; person_id: string; display_name: string; email: string; status: string }>
   terms: Array<{ id: string; label: string; starts_at: string; ends_at: string; active_now: boolean }>
   appointments: Array<{
@@ -33,6 +45,9 @@ export default function OrganizationsPage() {
   const [membershipCount, setMembershipCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [searching, setSearching] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [sessionVersion, setSessionVersion] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [newPersonId, setNewPersonId] = useState('')
@@ -42,13 +57,40 @@ export default function OrganizationsPage() {
   const [apptMembershipId, setApptMembershipId] = useState('')
   const [apptTermId, setApptTermId] = useState('')
   const [apptRole, setApptRole] = useState('collector')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<SearchMemberRow[] | null>(null)
+  const [searchError, setSearchError] = useState<string | null>(null)
+  const [exportError, setExportError] = useState<string | null>(null)
+  const loadSeqRef = useRef(0)
+  const orgEpochRef = useRef(0)
+
+  const clearPrivilegedState = useCallback(() => {
+    orgEpochRef.current += 1
+    setSubmitting(false)
+    setSearching(false)
+    setExporting(false)
+    setNewPersonId('')
+    setTermLabel('')
+    setTermStart('')
+    setTermEnd('')
+    setApptMembershipId('')
+    setApptTermId('')
+    setApptRole('collector')
+    setSearchQuery('')
+    setSearchResults(null)
+    setSearchError(null)
+    setExportError(null)
+  }, [])
 
   const loadWorkspace = useCallback(async () => {
+    const seq = ++loadSeqRef.current
     setLoading(true)
     setError(null)
     try {
       const ctxRes = await fetch('/api/session/context', { cache: 'no-store' })
+      if (seq !== loadSeqRef.current) return
       if (ctxRes.status === 401) {
+        clearPrivilegedState()
         setSignedIn(false)
         setWorkspace(null)
         setRequestedOrgDenied(false)
@@ -65,10 +107,12 @@ export default function OrganizationsPage() {
         memberships?: Array<{ orgId: string }>
         requestedOrgDenied?: boolean
       }
+      if (seq !== loadSeqRef.current) return
       const memberships = ctx.memberships ?? []
       setMembershipCount(memberships.length)
       setRequestedOrgDenied(Boolean(ctx.requestedOrgDenied))
       if (!ctx.activeOrg?.orgId) {
+        clearPrivilegedState()
         setWorkspace(null)
         return
       }
@@ -76,27 +120,54 @@ export default function OrganizationsPage() {
       const wsRes = await fetch(`/api/organizations/${encodeURIComponent(ctx.activeOrg.orgId)}`, {
         cache: 'no-store',
       })
+      if (seq !== loadSeqRef.current) return
       const data = (await wsRes.json()) as { ok: boolean; error?: string } & Partial<Workspace>
+      if (seq !== loadSeqRef.current) return
       if (!wsRes.ok || !data.ok) {
+        clearPrivilegedState()
         setError(data.error ?? 'Could not load organization workspace.')
         setWorkspace(null)
         return
       }
       setWorkspace(data as Workspace)
     } catch {
-      setError('Network error while loading organization workspace.')
+      if (seq === loadSeqRef.current) {
+        setError('Network error while loading organization workspace.')
+      }
     } finally {
-      setLoading(false)
+      if (seq === loadSeqRef.current) {
+        setLoading(false)
+      }
     }
-  }, [])
+  }, [clearPrivilegedState])
 
   useEffect(() => {
     loadWorkspace()
   }, [loadWorkspace])
 
-  const isOrgAdmin = workspace?.effectiveRoles.includes('org_admin') ?? false
+  const handleOrgChanged = useCallback(() => {
+    clearPrivilegedState()
+    setWorkspace(null)
+    setNotice(null)
+    setError(null)
+    loadWorkspace()
+  }, [clearPrivilegedState, loadWorkspace])
+
+  const allowedActions = workspace?.allowedActions ?? []
+  const canViewRoster = allowedActions.includes('org:view_roster')
+  const canSearchRoster = allowedActions.includes('org:search_roster')
+  const canExportTreasury = allowedActions.includes('org:export_treasury')
+  const canManageOrg = allowedActions.includes('org:manage_memberships')
+
+  async function handlePrivilegeLoss(message: string) {
+    clearPrivilegedState()
+    setSessionVersion((prev) => prev + 1)
+    await loadWorkspace()
+    setError(message)
+  }
 
   async function submitAdminAction(url: string, body: unknown, successMessage: string, onSuccess?: () => void) {
+    const epoch = orgEpochRef.current
     setSubmitting(true)
     setError(null)
     setNotice(null)
@@ -107,9 +178,11 @@ export default function OrganizationsPage() {
         body: JSON.stringify(body),
       })
       const data = (await res.json()) as { ok: boolean; error?: string }
+      if (epoch !== orgEpochRef.current) return
       if (!res.ok || !data.ok) {
         if (res.status === 401 || res.status === 403) {
-          await loadWorkspace()
+          await handlePrivilegeLoss(data.error ?? 'Access denied or session expired.')
+          return
         }
         setError(data.error ?? 'Action denied or failed.')
         return
@@ -118,9 +191,105 @@ export default function OrganizationsPage() {
       if (onSuccess) onSuccess()
       await loadWorkspace()
     } catch {
-      setError('Network error while saving changes.')
+      if (epoch === orgEpochRef.current) {
+        setError('Network error while saving changes.')
+      }
     } finally {
-      setSubmitting(false)
+      if (epoch === orgEpochRef.current) {
+        setSubmitting(false)
+      }
+    }
+  }
+
+  async function handleSearchRoster(e: FormEvent) {
+    e.preventDefault()
+    if (!workspace) return
+    const epoch = orgEpochRef.current
+    setSearching(true)
+    setSearchError(null)
+    try {
+      const params = new URLSearchParams({ q: searchQuery.trim() })
+      const res = await fetch(
+        `/api/organizations/${encodeURIComponent(workspace.organization.id)}/members/search?${params.toString()}`,
+        { cache: 'no-store' },
+      )
+      const data = (await res.json()) as {
+        ok: boolean
+        error?: string
+        results?: SearchMemberRow[]
+      }
+      if (epoch !== orgEpochRef.current) return
+      if (!res.ok || !data.ok) {
+        if (res.status === 401 || res.status === 403) {
+          await handlePrivilegeLoss(data.error ?? 'Roster search access denied or expired.')
+          return
+        }
+        setSearchError(data.error ?? 'Roster search failed.')
+        setSearchResults(null)
+        return
+      }
+      setSearchResults(data.results ?? [])
+    } catch {
+      if (epoch === orgEpochRef.current) {
+        setSearchError('Network error while searching roster.')
+        setSearchResults(null)
+      }
+    } finally {
+      if (epoch === orgEpochRef.current) {
+        setSearching(false)
+      }
+    }
+  }
+
+  async function handleExportTreasury() {
+    if (!workspace) return
+    const epoch = orgEpochRef.current
+    const safeFileOrg = workspace.organization.id.replace(/[^A-Za-z0-9_-]/g, '_')
+    setExporting(true)
+    setExportError(null)
+    setNotice(null)
+    try {
+      const res = await fetch(
+        `/api/organizations/${encodeURIComponent(workspace.organization.id)}/export`,
+        { cache: 'no-store' },
+      )
+      if (epoch !== orgEpochRef.current) return
+      if (!res.ok) {
+        let message = 'Treasury export denied or failed.'
+        try {
+          const data = (await res.json()) as { error?: string }
+          if (data.error) message = data.error
+        } catch {
+          // Keep fallback error message if body is not JSON.
+        }
+        if (epoch !== orgEpochRef.current) return
+        if (res.status === 401 || res.status === 403) {
+          await handlePrivilegeLoss(message)
+          return
+        }
+        setExportError(message)
+        return
+      }
+      const csvText = await res.text()
+      if (epoch !== orgEpochRef.current) return
+      const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `catalina-01c-${safeFileOrg}-treasury-scope.csv`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      setNotice('Treasury scope summary exported.')
+    } catch {
+      if (epoch === orgEpochRef.current) {
+        setExportError('Network error while exporting treasury scope summary.')
+      }
+    } finally {
+      if (epoch === orgEpochRef.current) {
+        setExporting(false)
+      }
     }
   }
 
@@ -161,11 +330,15 @@ export default function OrganizationsPage() {
         role: apptRole,
       },
       'Appointment created.',
+      () => {
+        setApptMembershipId('')
+        setApptTermId('')
+      },
     )
   }
 
   return (
-    <AppShell onOrgChanged={loadWorkspace}>
+    <AppShell onOrgChanged={handleOrgChanged} sessionVersion={sessionVersion}>
       <h1>Organizations</h1>
       {error ? (
         <div className="alert" role="alert">
@@ -193,6 +366,13 @@ export default function OrganizationsPage() {
             switcher above and click Switch to select one of your active organizations.
           </p>
         </section>
+      ) : !workspace && error ? (
+        <section className="panel">
+          <p>Workspace data could not be loaded.</p>
+          <button type="button" className="secondary" onClick={loadWorkspace}>
+            Retry
+          </button>
+        </section>
       ) : !workspace ? (
         <section className="panel">
           <p className="muted">
@@ -210,6 +390,12 @@ export default function OrganizationsPage() {
               Effective roles now: <strong>{workspace.effectiveRoles.join(', ')}</strong>
             </p>
             <p>
+              View scope:{' '}
+              <strong>
+                {canViewRoster ? 'Officer roster (scoped to this org)' : 'Member self-service only'}
+              </strong>
+            </p>
+            <p>
               Treasurer status:{' '}
               <strong>
                 {workspace.treasurerStatus === 'assigned'
@@ -217,11 +403,90 @@ export default function OrganizationsPage() {
                   : 'Vacant'}
               </strong>
             </p>
+            {canViewRoster && workspace.totals ? (
+              <p>
+                Org totals: <strong>{workspace.totals.activeMembers}</strong> active members,{' '}
+                <strong>{workspace.totals.inactiveMembers}</strong> inactive,{' '}
+                <strong>{workspace.totals.activeOfficers}</strong> active officers.
+              </p>
+            ) : null}
             <p className="muted">Evaluated at {workspace.now} (term start inclusive, end exclusive).</p>
+            {canExportTreasury ? (
+              <div style={{ marginTop: '0.75rem' }}>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={exporting}
+                  onClick={handleExportTreasury}
+                >
+                  {exporting ? 'Exporting...' : 'Export treasury scope CSV'}
+                </button>
+                {exportError ? (
+                  <p className="alert" role="alert" style={{ marginTop: '0.5rem' }}>
+                    {exportError}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </section>
 
+          {canSearchRoster ? (
+            <section className="panel">
+              <h2>Roster search</h2>
+              <form className="inline-row" onSubmit={handleSearchRoster}>
+                <label htmlFor="roster-search-q">Search org members</label>
+                <input
+                  id="roster-search-q"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="ID, name, or email"
+                />
+                <button type="submit" disabled={searching}>
+                  {searching ? 'Searching...' : 'Search'}
+                </button>
+              </form>
+              {searchError ? (
+                <div className="alert" role="alert" style={{ marginTop: '0.75rem' }}>
+                  {searchError}
+                </div>
+              ) : null}
+              {searchResults ? (
+                searchResults.length === 0 ? (
+                  <p className="muted" role="status" aria-live="polite" style={{ marginTop: '0.75rem' }}>
+                    No matching members in {workspace.organization.id}.
+                  </p>
+                ) : (
+                  <div className="table-wrap" style={{ marginTop: '0.75rem' }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Person</th>
+                          <th>Email</th>
+                          <th>Membership ID</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {searchResults.map((row) => (
+                          <tr key={row.membership_id}>
+                            <td>
+                              {row.person_id}: {row.display_name}
+                            </td>
+                            <td>{row.email}</td>
+                            <td>{row.membership_id}</td>
+                            <td>{row.status}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )
+              ) : null}
+            </section>
+          ) : null}
+
           <section className="panel">
-            <h2>Memberships</h2>
+            <h2>{canViewRoster ? 'Memberships' : 'Your membership'}</h2>
             {workspace.memberships.length === 0 ? (
               <p className="muted">No memberships recorded for this organization yet.</p>
             ) : (
@@ -283,9 +548,13 @@ export default function OrganizationsPage() {
           </section>
 
           <section className="panel">
-            <h2>Appointments history</h2>
+            <h2>{canViewRoster ? 'Appointments history' : 'Your appointments'}</h2>
             {workspace.appointments.length === 0 ? (
-              <p className="muted">No appointments recorded for this organization yet.</p>
+              <p className="muted">
+                {canViewRoster
+                  ? 'No appointments recorded for this organization yet.'
+                  : 'No officer appointments are recorded for your membership.'}
+              </p>
             ) : (
               <div className="table-wrap">
                 <table>
@@ -318,7 +587,7 @@ export default function OrganizationsPage() {
             )}
           </section>
 
-          {isOrgAdmin ? (
+          {canManageOrg ? (
             <section className="panel">
               <h2>Admin management</h2>
               <form className="form-grid" onSubmit={handleAddMember}>

@@ -12,9 +12,9 @@ export type CatalinaOrgAction =
   | 'org:manage_terms'
   | 'org:manage_appointments'
   | 'org:export_treasury'
-  // Typed placeholders for 01D-01F; enforcement and tests land in those iterations.
   | 'fee:issue'
   | 'dues:view_self'
+  // Typed placeholders for 01E-01F; enforcement and tests land in those iterations.
   | 'collection:post_cash'
   | 'receipt:view_self'
   | 'receipt:view_org'
@@ -55,6 +55,12 @@ export const IMPLEMENTED_01C_ORG_ACTIONS: readonly CatalinaOrgAction[] = [
   'org:export_treasury',
 ]
 
+export const IMPLEMENTED_ORG_ACTIONS: readonly CatalinaOrgAction[] = [
+  ...IMPLEMENTED_01C_ORG_ACTIONS,
+  'fee:issue',
+  'dues:view_self',
+]
+
 export function isActionAllowedForRoles(
   action: CatalinaOrgAction,
   effectiveRoles: readonly string[],
@@ -64,7 +70,7 @@ export function isActionAllowedForRoles(
 }
 
 export function getAllowedActionsForRoles(effectiveRoles: readonly string[]): CatalinaOrgAction[] {
-  return IMPLEMENTED_01C_ORG_ACTIONS.filter((action) =>
+  return IMPLEMENTED_ORG_ACTIONS.filter((action) =>
     isActionAllowedForRoles(action, effectiveRoles),
   )
 }

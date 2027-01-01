@@ -17,6 +17,7 @@
     "db:seed": "tsx scripts/db-ops.ts seed",
     "db:seed:01b": "tsx scripts/seed-01b.ts",
     "db:seed:01c": "tsx scripts/seed-01c.ts",
+    "db:seed:01d": "tsx scripts/seed-01d.ts",
     "db:reset": "tsx scripts/db-ops.ts reset",
     "db:backup-restore": "tsx scripts/db-ops.ts backup-restore"
   },

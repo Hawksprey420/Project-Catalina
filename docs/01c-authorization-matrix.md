@@ -28,8 +28,8 @@ Legend: **ALLOW** (within own active org and term only), **OWN** (own record onl
 | `org:manage_terms` | Admin decision | AUTH | DENY | DENY | ALLOW | DENY | DENY | DENY | DENY | DENY | DENY | DENY |
 | `org:manage_appointments` | Admin decision | AUTH | DENY | DENY | ALLOW | DENY | DENY | DENY | DENY | DENY | DENY | DENY |
 | `org:export_treasury` | Download (ORG-01) | AUTH | DENY | DENY | DENY | ALLOW | DENY | DENY | DENY | DENY | DENY | DENY |
-| `fee:issue` | WF-COLLECT (01D) | AUTH | DENY | DENY | DENY | DENY | DENY | DEFERRED | DENY | DENY | DENY | DENY |
-| `dues:view_self` | Member self-service (01D) | AUTH | DENY | DEFERRED (OWN) | DEFERRED (OWN) | DEFERRED (OWN) | DEFERRED (OWN) | DEFERRED (OWN) | DEFERRED (OWN) | DENY | DEFERRED (OWN) | DENY |
+| `fee:issue` | WF-COLLECT (01D) | AUTH | DENY | DENY | DENY | DENY | DENY | ALLOW | DENY | DENY | DENY | DENY |
+| `dues:view_self` | Member self-service (01D) | AUTH | DENY | OWN | OWN | OWN | OWN | OWN | OWN | DENY | OWN | DENY |
 | `collection:post_cash` | WF-COLLECT (01E) | AUTH | DENY | DENY | DENY | DENY | DEFERRED (no self-collect) | DENY | DENY | DENY | DENY | DENY |
 | `receipt:view_self` | Member self-service (01E) | AUTH | DENY | DEFERRED (OWN) | DEFERRED (OWN) | DEFERRED (OWN) | DEFERRED (OWN) | DEFERRED (OWN) | DEFERRED (OWN) | DENY | DEFERRED (OWN) | DENY |
 | `receipt:view_org` | Collections (01E) | AUTH | DENY | DENY | DENY | DEFERRED | DEFERRED | DENY | DENY | DENY | DENY | DENY |
@@ -76,11 +76,10 @@ Notes on `org:view_self`:
 
 ## 5. Deferred Surfaces and Future Tests (Not Yet Implemented)
 
-None of the deferred surfaces below are claimed as passing in `01C`. Each will receive dedicated paired allow/deny tests in its own iteration.
+`fee:issue` and `dues:view_self` are implemented and verified in `01D`. None of the remaining deferred surfaces below are claimed as passing yet. Each will receive dedicated paired allow/deny tests in its own iteration.
 
 | Surface / Action | Target Iteration | Planned Future Tests |
 |---|---|---|
-| `fee:issue`, `dues:view_self` | `01D` | Authorized fee officer vs collector/member/foreign officer issuance; blank/zero/negative/excess-precision/wrong-currency rejections; uniform self-dues batch rule; member self-only obligation read. |
 | `collection:post_cash`, `receipt:view_self`, `receipt:view_org`, `print:receipt` | `01E` | Exact cash posting by active collector; self-collection ban (`collector_person_id <> obligor_person_id`); foreign collector D and unrelated member receipt denial; read-only print scope; `no-store` receipt headers. |
 | Simulated QR checkout, evidence ingestion, `review:triage` | `01F` | Unverified return leaves ₱150 due; mismatched org/merchant/amount/currency goes to scoped review; late/duplicate event triage restricted to active treasurer; vacancy restricted review. |
 | POS ingestion, drawer close, refunds, corrections | Phase 02 | Scoped store binding, FIN-01 isolation, no cross-merchant receipt substitution, no self-approved treasurer refund. |

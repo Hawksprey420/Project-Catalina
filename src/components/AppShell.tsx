@@ -114,7 +114,7 @@ export function AppShell({
     <div>
       <div className="draft-banner" role="note">
         <div className="draft-banner-inner">
-          Synthetic local-only prototype (01C). UI status: draft without direction (ENERGY 1 / RHYTHM 1 / MOTION 1).
+          Synthetic local-only prototype (01D). UI status: draft without direction (ENERGY 1 / RHYTHM 1 / MOTION 1).
         </div>
       </div>
       <header className="site-header">
@@ -128,6 +128,12 @@ export function AppShell({
             </Link>
             <Link href="/organizations" className="nav-link">
               Organizations
+            </Link>
+            <Link href="/dues" className="nav-link">
+              My dues
+            </Link>
+            <Link href="/fees" className="nav-link">
+              Fees
             </Link>
             <Link href="/signin" className="nav-link">
               {session ? session.person.id : 'Sign in'}

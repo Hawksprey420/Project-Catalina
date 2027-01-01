@@ -4,10 +4,11 @@ import { AppShell } from '@/components/AppShell'
 export default function HomePage() {
   return (
     <AppShell>
-      <h1>Project Catalina: Local 01A and 01B Baseline</h1>
+      <h1>Project Catalina: Local 01A to 01D Baseline</h1>
       <p>
         This local runtime verifies PostgreSQL 18.7 row isolation, organization registration requests,
-        scoped memberships, and term-bounded officer appointments using synthetic accounts only.
+        scoped memberships, term-bounded officer appointments, authorized fees, and member balances
+        using synthetic accounts only.
       </p>
       <section className="panel">
         <h2>Available workflows</h2>
@@ -22,6 +23,14 @@ export default function HomePage() {
           <li>
             <Link href="/organizations">Organizations</Link>: inspect your active organization,
             effective roles, memberships, terms, and appointment history.
+          </li>
+          <li>
+            <Link href="/dues">My dues</Link>: view your own issued charges, allocations, pending
+            review counts, and exact PHP balances.
+          </li>
+          <li>
+            <Link href="/fees">Authorized fees</Link>: version approved fees, preview roster
+            eligibility, and issue idempotent fee batches (fee officer only).
           </li>
           <li>
             <a href="/api/health">Health check</a>: verify non-owner PostgreSQL runtime status.

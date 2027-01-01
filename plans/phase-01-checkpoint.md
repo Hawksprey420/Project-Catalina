@@ -2,11 +2,11 @@
 artifact: phase-checkpoint
 phase: 1
 status: in_progress
-sequence: 8
+sequence: 10
 plan: plans/phase-01-organization-and-payments-plan.md
-head_commit: 2771feb1ebcf92a5574da872942e00cf73969654
+head_commit: b8ab6470a9b02fd08cea4c5ab7b5fb7681bef918
 working_tree: clean
-updated_at: 2027-01-01T23:50:00+08:00
+updated_at: 2027-01-02T00:12:00+08:00
 ---
 
 # Phase 01 · Organization and payments
@@ -17,36 +17,34 @@ updated_at: 2027-01-01T23:50:00+08:00
 - **01B committed & pushed** at `a0d44ed` / `220746a`.
 - **01C committed & pushed** at `81273fe` / `832c867`.
 - **01D committed & pushed** to `origin/main` (`220746a..abfcbb3`) at `dd42eaa` / `abfcbb3`.
-- **01E committed locally** at `2771feb` (cash collection, exact full-payment acknowledgment, rollback recovery, self-collection ban, and scoped receipts; `PAY-01`, not pushed):
-  - `docs/01e-operator-recovery.md` (lost-response retry, double-click/competing keys, conflicting retry review, print failure recovery, uncounted drawer rationale).
-  - `db/migrations/0005_cash_collection_and_receipts.sql` (additive): 6 `FORCE ROW LEVEL SECURITY` tables (`cash_drawers`, `postings`, `allocations`, `receipts`, `posting_audit_events`, `collection_review_items`), composite `(id, org_id)` FKs, `UNIQUE (org_id, obligation_id)` on both `allocations` and `receipts`, `enforce_posting_invariants`, `enforce_allocation_invariants` (exact full payment, open assigned drawer, self-collection ban `P0001`), `enforce_receipt_invariants` (incl. `issued_by_person_id = operator_person_id`), immutability triggers (`P0001`), and anti-oracle `SECURITY DEFINER` helpers (`count_open_reviews_for_obligation`, `get_receipt_operator_display_name`, `can_member_view_drawer`).
-  - `src/lib/collections.ts` (reusable transactional posting service using `pg_advisory_xact_lock`, auth before key lookup, atomic commit/rollback, idempotent retry incl. `operator_person_id`, conflicting retry committed to `collection_review_items` before `409`, `listCollectorCashConsole`, `getScopedReceipt`, `listOwnReceipts`, `listOrganizationReviewItems`), `src/lib/seed-01e.ts`, `scripts/seed-01e.ts`, `package.json` (`db:seed:01e`).
-  - Updated `src/lib/fees.ts` (`getMemberOwnBalances` derives live `allocatedCentavos`, `pendingReviewCount`, `receiptId`, `receiptNumber`), `src/lib/authorization.ts` (`collection:post_cash`, `receipt:view_self`, `receipt:view_org`, `print:receipt` active), and `docs/01c-authorization-matrix.md`.
-  - 3 `force-dynamic` API routes with `Cache-Control: no-store, private, max-age=0`, `Vary: Cookie`, and same-origin CSRF/JSON checks: `GET`/`POST /api/organizations/[orgId]/collections/cash`, `GET /api/organizations/[orgId]/receipts`, `GET /api/organizations/[orgId]/receipts/[receiptId]`.
-  - UI: `src/app/cash/page.tsx` (pending banner, persistent `operationKey`, post-commit form reset, acknowledgment recovery links), `src/app/receipts/[receiptId]/page.tsx` (read-only print with error fallback, activeOrg-scoped with immediate org-switch invalidation, Retry button), updated `src/app/dues/page.tsx`, `src/components/AppShell.tsx` (`01E` banner, `/cash` link), `src/app/page.tsx`, and `src/app/globals.css` (mobile `overflow-wrap: anywhere`, clean `<dl>` styling).
-  - Tests: `tests/01e.test.ts` (`3/3`) + independent `tests/acceptance/01e.test.ts` (`12/12`, authored by `Gemini Helium (High)` subagent).
+- **01E committed locally** at `2771feb` / checkpoint `2290364` (cash collection, exact full-payment acknowledgment, rollback recovery, self-collection ban, and scoped receipts; `PAY-01`, not pushed).
+- **01F committed locally** at `b8ab647` (simulated QR payment lifecycle, local deterministic mock provider, immutable evidence/events, monotonic attempt state transitions, and treasurer-scoped `review:triage`; `PAY-02`, not pushed):
+  - `docs/01f-simulated-qr-lifecycle.md` (local-only mock disclaimer, zero live PayMongo or external calls, full state transition table) and updated `docs/01c-authorization-matrix.md`.
+  - `src/lib/qr-provider.ts` (`MOCK_QR_PROVIDER = 'catalina_mock_qr'`, isolated HMAC-SHA256 signing keys per `providerAccountRef`, `canonicalizeMockEvent`, `signMockProviderEvent`, timing-safe `verifyMockProviderEventSignature`, non-scannable `buildSimulatedQrDisplay`).
+  - `db/migrations/0006_simulated_qr_lifecycle.sql` (additive): extends `collection_review_items` (`late_success_after_expiry`, resolution columns/CHECK, relaxed currency CHECK for mismatched non-PHP evidence, `INSERT` must start `open`, active `treasurer` `UPDATE` policy + immutability trigger); creates 4 `FORCE ROW LEVEL SECURITY` tables (`mock_provider_accounts`, `payment_attempts`, `verified_provider_payments`, `provider_events`), anti-oracle `SECURITY DEFINER` helpers (`is_active_provider_context`, `has_active_provider_context_for_org`), monotonic/immutability triggers (incl. active provider account check and immutable `paid` receipt links), and additive provider RLS policies on `memberships`, `obligations`, `postings`, `allocations`, `receipts`, `posting_audit_events`, and `collection_review_items`.
+  - `src/lib/db.ts` (`withProviderEventTx`), `src/lib/authorization.ts` (`review:triage` active), `src/lib/collections.ts` (`postVerifiedSimulatedQrInTx`, `resolveOrganizationReviewItem`), `src/lib/qr-payments.ts` (attempt advisory lock, cross-attempt payment reuse guard, non-PHP currency preservation, idempotent replay hydration, rollback recovery), `src/lib/seed-01f.ts`, `scripts/seed-01f.ts`, `package.json` (`db:seed:01f`).
+  - 5 `force-dynamic` API routes with `Cache-Control: no-store, private, max-age=0` and `Vary: Cookie`: `POST /api/organizations/[orgId]/payments/qr/attempts`, `GET`/`DELETE /api/organizations/[orgId]/payments/qr/attempts/[attemptId]`, `POST .../return`, `POST /api/providers/mock-qr/events` (HMAC-only, no Origin/session cookie), and `GET`/`POST /api/organizations/[orgId]/reviews`.
+  - UI: `src/app/pay/qr/[attemptId]/page.tsx`, `src/app/reviews/page.tsx`, updated `src/app/dues/page.tsx` (`"Pay (simulated QR)"`), `src/components/AppShell.tsx` (`01F` banner, `/reviews` link), `src/app/page.tsx`, and `src/app/globals.css` (`.qr-pattern`, `td .field` mobile `min-width`).
+  - Tests: `tests/01f.test.ts` (`4/4` incl. Carbon regression tests) + independent `tests/acceptance/01f.test.ts` (`17/17`, authored by `Gemini Helium (High)` subagent).
 
 ## Current Task
 
-**01E committed locally at `2771feb`.** Ready to start `01F` (simulated QR payment lifecycle, `PAY-02`, local deterministic mock provider only).
+**01F committed locally at `b8ab647`.** Ready to execute `01G` (combined rehearsal, Orca browser checks, backup/restore replay, fresh-reviewer operator walkthrough, Phase 02 interface, and Phase 01 handoff).
 
 ## Repository State
 
-Branch `phase-01-organization-payments` at `2771feb` (`origin/main` at `abfcbb3`, `01E` not pushed):
-- Committed in `2771feb` (20 files): `package.json`, `docs/01c-authorization-matrix.md`, `docs/01e-operator-recovery.md`, `db/migrations/0005_cash_collection_and_receipts.sql`, `src/lib/{authorization,collections,fees,seed-01e}.ts`, `scripts/seed-01e.ts`, `src/app/api/organizations/[orgId]/collections/cash/route.ts`, `src/app/api/organizations/[orgId]/receipts/{route,[receiptId]/route}.ts`, `src/app/cash/page.tsx`, `src/app/receipts/[receiptId]/page.tsx`, `src/app/dues/page.tsx`, `src/components/AppShell.tsx`, `src/app/page.tsx`, `src/app/globals.css`, `tests/01e.test.ts`, `tests/acceptance/01e.test.ts`.
-- Untouched: `AGENTS.md`, `db/migrations/0001_init.sql`..`0004_authorized_fees_and_balances.sql`, `db/seed.sql`, `src/lib/seed-01b.ts`..`seed-01d.ts`, `comparison/*`.
+Branch `phase-01-organization-payments` at `b8ab647` (`origin/main` at `abfcbb3`; `01E` at `2771feb` / `2290364`, `01F` at `b8ab647`, not pushed):
+- Committed in `b8ab647` (24 files): `package.json`, `docs/01c-authorization-matrix.md`, `docs/01f-simulated-qr-lifecycle.md`, `db/migrations/0006_simulated_qr_lifecycle.sql`, `src/lib/{authorization,collections,db,qr-provider,qr-payments,seed-01f}.ts`, `scripts/seed-01f.ts`, `src/app/api/organizations/[orgId]/payments/qr/attempts/{route,[attemptId]/route,[attemptId]/return/route}.ts`, `src/app/api/providers/mock-qr/events/route.ts`, `src/app/api/organizations/[orgId]/reviews/route.ts`, `src/app/pay/qr/[attemptId]/page.tsx`, `src/app/reviews/page.tsx`, `src/app/dues/page.tsx`, `src/components/AppShell.tsx`, `src/app/page.tsx`, `src/app/globals.css`, `tests/01f.test.ts`, `tests/acceptance/01f.test.ts`.
+- Untouched: `AGENTS.md`, `db/migrations/0001_init.sql`..`0005_cash_collection_and_receipts.sql`, `db/seed.sql`, `src/lib/seed-01b.ts`..`seed-01e.ts`, `comparison/*`.
 
 ## Verification Evidence
 
-- **TDD RED check first:** `npx vitest run tests/01e.test.ts` failed before `0005` (`relation "public.cash_drawers" does not exist`).
-- **Initial runtime catch:** `SELECT ... FOR UPDATE` on immutable `postings`/`obligations` threw `42501`; replaced with `pg_advisory_xact_lock` on `catalina_post_op` and `catalina_post_obl` while keeping `postings`/`obligations` strictly `SELECT, INSERT`.
-- **Acceptance test catch & independent review (`Gemini Carbon (High)`):** `2` blockers (`FOR UPDATE` doc/code; non-collector/non-treasurer receipt retrieval blocked by RLS on joined `postings`, `people`, and `cash_drawers`), `3` important (`operator_person_id` idempotency check + `reviewObligationId` fallback; `enforce_posting_invariants` + `method = 'cash'` policy + `issued_by_person_id` receipt check; `/receipts/[receiptId]` `?orgId=` override across org switch), `3` polish (mobile `overflow-wrap`/`<dl>`, Retry button on receipt page + `/cash` post-commit reset, `UNIQUE (org_id, obligation_id)` on `receipts` + active-org guard in `count_open_reviews_for_obligation` + direct SQL `simulated_qr` denial test). All fixed and re-verified. `antislop` Mode 1 and `antislop-code` passed.
-- **Database reset & seed:** `npm run db:reset` (`316.42ms`) and `npm run db:seed:01e` (`2369.82ms`).
-- **Combined Vitest suite (`npm test`):** **`81/81 PASS` (`10/10` files, `55.29s`, zero warnings)** — `tests/acceptance/01e.test.ts` (`12/12`), `tests/acceptance/01d.test.ts` (`13/13`), `tests/acceptance/01c.test.ts` (`10/10`), `tests/acceptance/01b.test.ts` (`12/12`), `tests/01e.test.ts` (`3/3`), `tests/01d.test.ts` (`5/5`), `tests/01c.test.ts` (`6/6`), `tests/01b.test.ts` (`5/5`), `tests/01a.test.ts` (`12/12`, incl. `backupAndRestore`), `tests/scaffold.test.ts` (`3/3`).
-- **Build & typecheck:** `npm run typecheck` `0 errors`; `npm run build` clean (Next.js `16.5.3` Turbopack, `1122ms` compile).
-- **Live HTTP smoke (`scratch/smoke-01e.mjs`):**
-  - `LIVE_SMOKE_01E_START=PASS`: all 7 static pages `200` with zero secret leaks; `401` unauth, `403` cross-origin, `400` non-JSON; `no-store, private, max-age=0` + `Vary: Cookie`; self-collection `403`; `_injectFailureBeforeAllocation: true` ignored over HTTP; exact cash post + idempotent `200` retry + conflicting `409` retry; `M` sees `₱0` due, `1` pending review, retrieves receipt; foreign/unauthorized roles uniform `403`; `next start` ignores `x-catalina-test-now`.
-  - `LIVE_SMOKE_01E_DEV=PASS` (on fresh reset/seed DB): stale tab for `C` at `2027-06-30T16:00:00.000Z` returns `403` on cash console while `M` retains own dues (`₱0`) and receipt retrieval (`200`). Restored `AGENTS.md` after `next dev` auto-appended the Next.js rules block (Next.js note: `agentRules: false` and `experimental.agentUpgrade: false` in `next.config.ts` can suppress this if desired).
+- **TDD RED check first:** `npx vitest run tests/01f.test.ts` failed before `0006` (`relation "public.mock_provider_accounts" does not exist`).
+- **Independent review (`Gemini Carbon (High)`):** `1` blocker (attempt advisory lock + unchecked `UPDATE` `rowCount`), `4` important (cross-attempt `provider_payment_id` reuse check; non-PHP currency preserved instead of coerced to `'PHP'`; direct-SQL `INSERT` of pre-`resolved` review items blocked; exact duplicate `event_id` replay hydrates committed IDs), `4` polish (active account & immutable `paid` receipt-link checks in `enforce_payment_attempt_invariants()`; mutation stale-response `seq` guards; mobile `td .field` `min-width: 12rem`; doc table + comment trim). All 9 fixed with regression tests in `tests/01f.test.ts`. `antislop` Mode 1 and `antislop-code` passed.
+- **Database reset & seed:** `npm run db:reset` (`510.58ms`) and `npm run db:seed:01f` (`2202.15ms`).
+- **Combined Vitest suite (`npm test`):** **`102/102 PASS` (`12/12` files, `62.16s`, zero warnings)** — `tests/acceptance/01f.test.ts` (`17/17`), `tests/acceptance/01e.test.ts` (`12/12`), `tests/acceptance/01d.test.ts` (`13/13`), `tests/acceptance/01c.test.ts` (`10/10`), `tests/acceptance/01b.test.ts` (`12/12`), `tests/01f.test.ts` (`4/4`), `tests/01e.test.ts` (`3/3`), `tests/01d.test.ts` (`5/5`), `tests/01c.test.ts` (`6/6`), `tests/01b.test.ts` (`5/5`), `tests/01a.test.ts` (`12/12`, incl. `backupAndRestore`), `tests/scaffold.test.ts` (`3/3`).
+- **Build & typecheck:** `npm run typecheck` `0 errors`; `npm run build` clean (Next.js `16.5.3` Turbopack, `1176ms` compile, 10 static pages + dynamic routes).
+- **Live HTTP smoke (`scratch/smoke-01f.mjs`):** `LIVE_SMOKE_01F_START=PASS` and `LIVE_SMOKE_01F_DEV=PASS` (re-verified post-Carbon fixes; `dev` run with `CATALINA_ALLOW_TEST_CLOCK=1`, `AGENTS.md` restored after `next dev`). Covers all 8 static pages + `/pay/qr/[attemptId]`, unauth `401`, fee issue, dues `no-store`, non-scannable QR attempt, unverified return no-op, bad HMAC `403`, mismatch review, valid paid webhook, distinct `event_id` dedupe, stale failure ignored, receipt retrieval + foreign `403`, and `review:triage` cutoff `403`.
 - **Database roles exercised:** `catalina_runtime` (non-owner, `NOSUPERUSER`, `NOBYPASSRLS`, `FORCE ROW LEVEL SECURITY` on all `public` tables) for all runtime, API, and test assertions; `catalina_migrator` for migrations/seed/inspection only; admin role for bootstrap/reset/backup only.
 
 ## Versions and Digests
@@ -60,15 +58,19 @@ Unchanged from `01A`-`01D`: Windows `10.0.26300`, Node `v22.24.0`, npm `10.9.9`,
 - Dropped `?orgId=` from receipt page URLs so `/receipts/[receiptId]` always follows `ctx.activeOrg?.orgId` and invalidates immediately on org switch.
 - Kept `postings.method` supporting both `'cash'` and `'simulated_qr'` (while restricting runtime `collector` insert policy to `method = 'cash'`) so `01F` reuses the same posting service without altering `0005`.
 
+- Used a local deterministic HMAC-SHA256 mock QR provider (`catalina_mock_qr`) with isolated per-account keys and non-login `SYSTEM_QR_MOCK` (`auth_user_id: NULL`) instead of live PayMongo credentials or external calls.
+- Kept `collection_review_items` and `verified_provider_payments` currency unconstrained for non-posted mismatch rows (with `CHECK (disposition <> 'posted' OR currency = 'PHP')`) so mismatched foreign-currency evidence (e.g. `USD`) is preserved accurately rather than falsified to `PHP`.
+- Serialized QR attempt mutations via `pg_advisory_xact_lock` on `catalina_qr_attempt` (and `catalina_post_obl` shared with cash collection) instead of `SELECT ... FOR UPDATE`.
+
 ## Known Failures or Blockers
 
-- **No `01E` blockers.**
-- Deferred surfaces explicitly NOT claimed as passing: `01F` (simulated QR checkout, mock provider verification, `review:triage`, `PAY-02`), `01G` (combined rehearsal, browser checks, restore replay, Phase 01 handoff), and Phases 02-04.
+- **No `01F` blockers.**
+- Deferred surfaces explicitly NOT claimed as passing: `01G` (combined rehearsal, browser checks, restore replay, Phase 01 handoff) and Phases 02-04.
 - Still open from `01A`: Node 22 LTS EOL (`30 April 2027`), design direction (`DESIGN.md` / shadcn registry pick).
 
 ## Next Action
 
-Implement `01F` (simulated QR payment lifecycle, `PAY-02`) using a 100% local deterministic mock QR provider.
+Execute `01G` (combined rehearsal, Orca embedded browser checks, backup/restore replay, fresh-reviewer operator walkthrough, Phase 02 interface, and Phase 01 handoff).
 
 ## Do Not Repeat
 

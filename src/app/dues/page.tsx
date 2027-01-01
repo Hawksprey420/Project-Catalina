@@ -16,6 +16,8 @@ interface ObligationItem {
   formattedBalance: string
   pendingReviewCount: number
   status: 'open' | 'settled'
+  receiptId: string | null
+  receiptNumber: string | null
   issuedAt: string
 }
 
@@ -121,7 +123,8 @@ export default function DuesPage() {
     <AppShell onOrgChanged={handleOrgChanged} sessionVersion={sessionVersion}>
       <h1>My dues</h1>
       <p className="muted">
-        Read-only member balance view in exact PHP centavos. Payment posting arrives in 01E and 01F.
+        Read-only member balance view in exact PHP centavos. Exact cash acknowledgment is live in
+        01E; simulated QR payments arrive in 01F.
       </p>
 
       {error ? (
@@ -194,6 +197,7 @@ export default function DuesPage() {
                       <th>Balance</th>
                       <th>Pending review</th>
                       <th>Status</th>
+                      <th>Acknowledgment</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -210,6 +214,15 @@ export default function DuesPage() {
                         <td>{o.pendingReviewCount}</td>
                         <td>
                           <span className="tag">{o.status}</span>
+                        </td>
+                        <td>
+                          {o.receiptId && o.receiptNumber ? (
+                            <Link href={`/receipts/${encodeURIComponent(o.receiptId)}`}>
+                              {o.receiptNumber}
+                            </Link>
+                          ) : (
+                            'Pending'
+                          )}
                         </td>
                       </tr>
                     ))}

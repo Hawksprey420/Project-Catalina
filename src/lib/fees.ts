@@ -872,12 +872,17 @@ export async function getMemberOwnBalances(params: {
       const res = await tx.query(
         `SELECT o.id, o.org_id, o.family_id, cf.code AS family_code, cf.title AS family_title,
                 o.term_id, t.label AS term_label, o.charge_version_id, cv.version_number,
-                o.membership_id, o.currency, o.amount_centavos, o.issued_at
+                o.membership_id, o.currency, o.amount_centavos, o.issued_at,
+                COALESCE(a.amount_centavos, 0)::int AS allocated_centavos,
+                public.count_open_reviews_for_obligation(o.org_id, o.id)::int AS pending_review_count,
+                r.id AS receipt_id, r.receipt_number
          FROM public.obligations o
          JOIN public.memberships m ON m.id = o.membership_id AND m.org_id = o.org_id
          JOIN public.charge_families cf ON cf.id = o.family_id AND cf.org_id = o.org_id
          JOIN public.terms t ON t.id = o.term_id AND t.org_id = o.org_id
          JOIN public.charge_versions cv ON cv.id = o.charge_version_id AND cv.org_id = o.org_id
+         LEFT JOIN public.allocations a ON a.obligation_id = o.id AND a.org_id = o.org_id
+         LEFT JOIN public.receipts r ON r.obligation_id = o.id AND r.org_id = o.org_id
          WHERE o.org_id = $1 AND m.person_id = $2
          ORDER BY t.starts_at DESC, cf.code ASC, o.id ASC`,
         [orgId, params.personId],
@@ -886,8 +891,8 @@ export async function getMemberOwnBalances(params: {
       const obligations = res.rows.map((row) => {
         const balance = deriveObligationBalance({
           originalAmountCentavos: Number(row.amount_centavos),
-          allocatedCentavos: 0,
-          pendingReviewCount: 0,
+          allocatedCentavos: Number(row.allocated_centavos),
+          pendingReviewCount: Number(row.pending_review_count),
         })
         return {
           id: row.id as string,
@@ -906,6 +911,8 @@ export async function getMemberOwnBalances(params: {
           balanceCentavos: balance.balanceCentavos,
           pendingReviewCount: balance.pendingReviewCount,
           status: balance.status,
+          receiptId: (row.receipt_id as string | null) ?? null,
+          receiptNumber: (row.receipt_number as string | null) ?? null,
           formattedOriginal: formatPhpCentavos(balance.originalAmountCentavos),
           formattedAllocated: formatPhpCentavos(balance.allocatedCentavos),
           formattedBalance: formatPhpCentavos(balance.balanceCentavos),

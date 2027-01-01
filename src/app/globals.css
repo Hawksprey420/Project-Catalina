@@ -239,3 +239,23 @@ th {
   font-size: 0.875rem;
   background: var(--surface);
 }
+
+h1,
+h2,
+h3 {
+  overflow-wrap: anywhere;
+}
+
+dl {
+  margin: 0;
+}
+
+dt {
+  font-weight: 700;
+  margin-top: 0.5rem;
+}
+
+dd {
+  margin: 0.125rem 0 0;
+  overflow-wrap: anywhere;
+}

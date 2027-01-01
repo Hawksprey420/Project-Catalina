@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppShell } from '@/components/AppShell'
 
@@ -39,11 +40,13 @@ interface BalancesResponse {
 }
 
 export default function DuesPage() {
+  const router = useRouter()
   const [signedIn, setSignedIn] = useState(true)
   const [balances, setBalances] = useState<BalancesResponse | null>(null)
   const [requestedOrgDenied, setRequestedOrgDenied] = useState(false)
   const [membershipCount, setMembershipCount] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [creatingAttemptFor, setCreatingAttemptFor] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sessionVersion, setSessionVersion] = useState(0)
   const loadSeqRef = useRef(0)
@@ -116,15 +119,54 @@ export default function DuesPage() {
   const handleOrgChanged = useCallback(() => {
     setBalances(null)
     setError(null)
+    setCreatingAttemptFor(null)
     loadBalances()
   }, [loadBalances])
+
+  async function handleStartSimulatedQr(obligationId: string) {
+    if (!balances?.orgId) return
+    const seq = loadSeqRef.current
+    setCreatingAttemptFor(obligationId)
+    setError(null)
+    try {
+      const res = await fetch(
+        `/api/organizations/${encodeURIComponent(balances.orgId)}/payments/qr/attempts`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ obligationId }),
+        },
+      )
+      if (seq !== loadSeqRef.current) return
+      const data = (await res.json()) as {
+        ok: boolean
+        error?: string
+        attempt?: { id: string }
+      }
+      if (seq !== loadSeqRef.current) return
+      if (!res.ok || !data.ok || !data.attempt?.id) {
+        setError(data.error ?? 'Could not create simulated QR attempt.')
+        if (res.status === 401 || res.status === 403) setSessionVersion((v) => v + 1)
+        return
+      }
+      router.push(`/pay/qr/${encodeURIComponent(data.attempt.id)}`)
+    } catch {
+      if (seq === loadSeqRef.current) {
+        setError('Network error while creating simulated QR attempt.')
+      }
+    } finally {
+      if (seq === loadSeqRef.current) {
+        setCreatingAttemptFor(null)
+      }
+    }
+  }
 
   return (
     <AppShell onOrgChanged={handleOrgChanged} sessionVersion={sessionVersion}>
       <h1>My dues</h1>
       <p className="muted">
-        Read-only member balance view in exact PHP centavos. Exact cash acknowledgment is live in
-        01E; simulated QR payments arrive in 01F.
+        Read-only member balance view in exact PHP centavos. Exact cash acknowledgment (01E) and
+        simulated local QR checkout (01F) are available; no live payments occur.
       </p>
 
       {error ? (
@@ -220,6 +262,15 @@ export default function DuesPage() {
                             <Link href={`/receipts/${encodeURIComponent(o.receiptId)}`}>
                               {o.receiptNumber}
                             </Link>
+                          ) : o.status === 'open' ? (
+                            <button
+                              type="button"
+                              className="secondary"
+                              disabled={creatingAttemptFor !== null}
+                              onClick={() => handleStartSimulatedQr(o.id)}
+                            >
+                              {creatingAttemptFor === o.id ? 'Creating...' : 'Pay (simulated QR)'}
+                            </button>
                           ) : (
                             'Pending'
                           )}

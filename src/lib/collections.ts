@@ -592,6 +592,102 @@ export async function listOwnReceipts(params: {
   )
 }
 
+export async function postVerifiedSimulatedQrInTx(
+  tx: PoolClient,
+  params: {
+    orgId: string
+    obligationId: string
+    membershipId: string
+    providerAccountRef: string
+    operationKey: string
+    amountCentavos: number
+    currency: 'PHP'
+    correlationRef: string | null
+    businessAt: Date
+    recordedAt: Date
+    _injectFailureBeforeAllocation?: boolean
+  },
+): Promise<{
+  postingId: string
+  allocationId: string
+  receiptId: string
+  receiptNumber: string
+}> {
+  const postingId = `post_${crypto.randomUUID().slice(0, 12)}`
+  const allocationId = `alloc_${crypto.randomUUID().slice(0, 12)}`
+  const receiptId = `rcpt_${crypto.randomUUID().slice(0, 12)}`
+  const receiptNumber = makeReceiptNumber(params.orgId)
+  const businessAtIso = params.businessAt.toISOString()
+  const recordedAtIso = params.recordedAt.toISOString()
+
+  await tx.query(
+    `INSERT INTO public.postings
+       (id, org_id, operation_key, method, drawer_id, provider_account_ref,
+        currency, amount_centavos, operator_person_id, business_at, recorded_at,
+        correlation_ref, reconciliation_status)
+     VALUES ($1, $2, $3, 'simulated_qr', NULL, $4, $5, $6, 'SYSTEM_QR_MOCK', $7, $8, $9, 'pending_phase_02')`,
+    [
+      postingId,
+      params.orgId,
+      params.operationKey,
+      params.providerAccountRef,
+      params.currency,
+      params.amountCentavos,
+      businessAtIso,
+      recordedAtIso,
+      params.correlationRef,
+    ],
+  )
+
+  if (params._injectFailureBeforeAllocation) {
+    throw new Error('Injected failure before allocation')
+  }
+
+  await tx.query(
+    `INSERT INTO public.allocations
+       (id, org_id, posting_id, obligation_id, currency, amount_centavos, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      allocationId,
+      params.orgId,
+      postingId,
+      params.obligationId,
+      params.currency,
+      params.amountCentavos,
+      recordedAtIso,
+    ],
+  )
+
+  await tx.query(
+    `INSERT INTO public.receipts
+       (id, org_id, receipt_number, posting_id, allocation_id, obligation_id, membership_id,
+        method, currency, amount_centavos, issued_by_person_id, business_at, issued_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'simulated_qr', $8, $9, 'SYSTEM_QR_MOCK', $10, $11)`,
+    [
+      receiptId,
+      params.orgId,
+      receiptNumber,
+      postingId,
+      allocationId,
+      params.obligationId,
+      params.membershipId,
+      params.currency,
+      params.amountCentavos,
+      businessAtIso,
+      recordedAtIso,
+    ],
+  )
+
+  await tx.query(
+    `INSERT INTO public.posting_audit_events
+       (org_id, posting_id, event_type, actor_person_id, correlation_ref, business_at, recorded_at)
+     VALUES ($1, $2, 'simulated_qr_posted', 'SYSTEM_QR_MOCK', $3, $4, $5)`,
+    [params.orgId, postingId, params.correlationRef, businessAtIso, recordedAtIso],
+  )
+
+  return { postingId, allocationId, receiptId, receiptNumber }
+}
+
 export async function listOrganizationReviewItems(params: {
   pool: Pool
   personId: string
@@ -621,6 +717,65 @@ export async function listOrganizationReviewItems(params: {
         orgId,
         now: params.now.toISOString(),
         items: res.rows,
+      }
+    },
+    params.now,
+  )
+}
+
+export async function resolveOrganizationReviewItem(params: {
+  pool: Pool
+  personId: string
+  orgId: string
+  reviewItemId: string
+  resolutionNote: string
+  now: Date
+}) {
+  const orgId = requireNonEmpty(params.orgId, 'orgId')
+  const reviewItemId = requireNonEmpty(params.reviewItemId, 'reviewItemId')
+  const resolutionNote = requireNonEmpty(params.resolutionNote, 'resolutionNote')
+
+  return withPersonOrgTx(
+    params.pool,
+    params.personId,
+    orgId,
+    async (tx) => {
+      await requireOrgActionInTx(tx, {
+        personId: params.personId,
+        orgId,
+        action: 'review:triage',
+        now: params.now,
+      })
+
+      const existingRes = await tx.query(
+        'SELECT id, status FROM public.collection_review_items WHERE org_id = $1 AND id = $2',
+        [orgId, reviewItemId],
+      )
+      if (!existingRes.rowCount || existingRes.rowCount === 0) {
+        throw new AppError('NOT_FOUND', 'Review item not found in this organization', 404)
+      }
+      if (existingRes.rows[0].status === 'resolved') {
+        throw new AppError('CONFLICT', 'Review item is already resolved', 409)
+      }
+
+      const updRes = await tx.query(
+        `UPDATE public.collection_review_items
+         SET status = 'resolved',
+             resolved_by_person_id = $3,
+             resolved_at = $4,
+             resolution_note = $5
+         WHERE org_id = $1 AND id = $2 AND status = 'open'
+         RETURNING *`,
+        [orgId, reviewItemId, params.personId, params.now.toISOString(), resolutionNote],
+      )
+      if (!updRes.rowCount || updRes.rowCount === 0) {
+        throw new AppError('CONFLICT', 'Review item was already resolved concurrently', 409)
+      }
+
+      return {
+        orgId,
+        now: params.now.toISOString(),
+        item: updRes.rows[0],
       }
     },
     params.now,

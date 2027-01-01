@@ -18,7 +18,6 @@ export type CatalinaOrgAction =
   | 'receipt:view_self'
   | 'receipt:view_org'
   | 'print:receipt'
-  // Typed placeholder for 01F; enforcement and tests land in that iteration.
   | 'review:triage'
 
 export const OFFICER_ROSTER_ROLES = [
@@ -63,6 +62,7 @@ export const IMPLEMENTED_ORG_ACTIONS: readonly CatalinaOrgAction[] = [
   'receipt:view_self',
   'receipt:view_org',
   'print:receipt',
+  'review:triage',
 ]
 
 export function isActionAllowedForRoles(

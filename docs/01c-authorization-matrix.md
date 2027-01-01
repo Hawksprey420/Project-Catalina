@@ -34,7 +34,7 @@ Legend: **ALLOW** (within own active org and term only), **OWN** (own record onl
 | `receipt:view_self` | Member self-service (01E) | AUTH | DENY | OWN | OWN | OWN | OWN | OWN | OWN | DENY | OWN | DENY |
 | `receipt:view_org` | Collections (01E) | AUTH | DENY | DENY | DENY | ALLOW | ALLOW | DENY | DENY | DENY | DENY | DENY |
 | `print:receipt` | Print (01E) | AUTH | DENY | OWN | OWN | ALLOW (org) | ALLOW (org) | OWN | OWN | DENY | OWN | DENY |
-| `review:triage` | Review / exceptions (01E-F) | AUTH | DENY | DENY | DENY | DEFERRED | DENY | DENY | DENY | DENY | DENY | DENY |
+| `review:triage` | Review / exceptions (01F) | AUTH | DENY | DENY | DENY | ALLOW | DENY | DENY | DENY | DENY | DENY | DENY |
 
 Notes on `org:view_self`:
 - Returns the organization header (`id`, `name`, `status`, `approved_request_id`, `created_at`), `effectiveRoles`, `allowedActions`, `viewScope: 'member_self'`, current `treasurerStatus` (`assigned` / `vacant`) and `activeTreasurerPersonId` via `public.get_active_org_treasurer_person_id(orgId)`, `terms`, and ONLY the viewer's own membership row and own appointments. Peer emails, peer roster rows, and aggregate roster totals (`totals: null`) are withheld.
@@ -76,11 +76,10 @@ Notes on `org:view_self`:
 
 ## 5. Deferred Surfaces and Future Tests (Not Yet Implemented)
 
-`fee:issue` and `dues:view_self` are implemented in `01D`. `collection:post_cash`, `receipt:view_self`, `receipt:view_org`, and `print:receipt` are implemented in `01E`. None of the remaining deferred surfaces below are claimed as passing yet. Each will receive dedicated paired allow/deny tests in its own iteration.
+`fee:issue` and `dues:view_self` are implemented in `01D`. `collection:post_cash`, `receipt:view_self`, `receipt:view_org`, and `print:receipt` are implemented in `01E`. Simulated QR checkout, local mock evidence ingestion, and `review:triage` are implemented in `01F`. None of the remaining deferred surfaces below are claimed as passing yet. Each will receive dedicated paired allow/deny tests in its own iteration.
 
 | Surface / Action | Target Iteration | Planned Future Tests |
 |---|---|---|
-| Simulated QR checkout, evidence ingestion, `review:triage` | `01F` | Unverified return leaves ₱150 due; mismatched org/merchant/amount/currency goes to scoped review; late/duplicate event triage restricted to active treasurer; vacancy restricted review. |
 | POS ingestion, drawer close, refunds, corrections | Phase 02 | Scoped store binding, FIN-01 isolation, no cross-merchant receipt substitution, no self-approved treasurer refund. |
 | Activity applications (`ACT-01`) | Phase 03 | Assigned `activity_reviewer` vs unassigned reviewer `S`; zero financial permission bleed from `activity_reviewer`. |
 | Report delivery (`REP-01`) and term turnover (`TERM-01`) | Phase 04 | CSG vs USG/B isolation; report recipient cannot navigate from totals to private receipts; former officer denied delayed jobs after cutoff. |

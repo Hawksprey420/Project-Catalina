@@ -4,11 +4,11 @@ import { AppShell } from '@/components/AppShell'
 export default function HomePage() {
   return (
     <AppShell>
-      <h1>Project Catalina: Local 01A to 01E Baseline</h1>
+      <h1>Project Catalina: Local 01A to 01F Baseline</h1>
       <p>
         This local runtime verifies PostgreSQL 18.7 row isolation, organization registration requests,
-        scoped memberships, term-bounded officer appointments, authorized fees, member balances, and
-        exact cash collection with immutable acknowledgments using synthetic accounts only.
+        scoped memberships, term-bounded officer appointments, authorized fees, member balances,
+        exact cash collection, and simulated local QR payment lifecycles using synthetic accounts only.
       </p>
       <section className="panel">
         <h2>Available workflows</h2>
@@ -35,6 +35,10 @@ export default function HomePage() {
           <li>
             <Link href="/cash">Cash collection</Link>: record exact cash against an assigned
             uncounted drawer and retrieve payment acknowledgments (collector only).
+          </li>
+          <li>
+            <Link href="/reviews">Review queue</Link>: triage conflicting retries, mismatched
+            simulated QR evidence, late success after expiry, and duplicate payments (treasurer only).
           </li>
           <li>
             <a href="/api/health">Health check</a>: verify non-owner PostgreSQL runtime status.

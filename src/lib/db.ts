@@ -149,6 +149,31 @@ export async function withPersonOrgTx<T>(
   }
 }
 
+export async function withProviderEventTx<T>(
+  pool: Pool,
+  orgId: string,
+  providerAccountRef: string,
+  fn: (client: PoolClient) => Promise<T>,
+  now?: Date,
+): Promise<T> {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    await client.query(
+      "SELECT set_config('app.org_id', $1, true), set_config('app.provider_account_ref', $2, true), set_config('app.person_id', '', true), set_config('app.now', $3, true)",
+      [orgId, providerAccountRef, now ? now.toISOString() : ''],
+    )
+    const result = await fn(client)
+    await client.query('COMMIT')
+    return result
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
 export interface PreflightReport {
   current_database: string
   current_user: string

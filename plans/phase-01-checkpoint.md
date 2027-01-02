@@ -1,12 +1,12 @@
 ---
 artifact: phase-checkpoint
 phase: 1
-status: in_progress
-sequence: 10
+status: superseded
+sequence: 11
 plan: plans/phase-01-organization-and-payments-plan.md
-head_commit: b8ab6470a9b02fd08cea4c5ab7b5fb7681bef918
+head_commit: 15c7a44d4b1a6d4a781dcce36ee8c2b81b4f8276
 working_tree: clean
-updated_at: 2027-01-02T00:12:00+08:00
+updated_at: 2027-01-02T18:56:00+08:00
 ---
 
 # Phase 01 · Organization and payments
@@ -18,24 +18,21 @@ updated_at: 2027-01-02T00:12:00+08:00
 - **01C committed & pushed** at `81273fe` / `832c867`.
 - **01D committed & pushed** to `origin/main` (`220746a..abfcbb3`) at `dd42eaa` / `abfcbb3`.
 - **01E committed locally** at `2771feb` / checkpoint `2290364` (cash collection, exact full-payment acknowledgment, rollback recovery, self-collection ban, and scoped receipts; `PAY-01`, not pushed).
-- **01F committed locally** at `b8ab647` (simulated QR payment lifecycle, local deterministic mock provider, immutable evidence/events, monotonic attempt state transitions, and treasurer-scoped `review:triage`; `PAY-02`, not pushed):
-  - `docs/01f-simulated-qr-lifecycle.md` (local-only mock disclaimer, zero live PayMongo or external calls, full state transition table) and updated `docs/01c-authorization-matrix.md`.
-  - `src/lib/qr-provider.ts` (`MOCK_QR_PROVIDER = 'catalina_mock_qr'`, isolated HMAC-SHA256 signing keys per `providerAccountRef`, `canonicalizeMockEvent`, `signMockProviderEvent`, timing-safe `verifyMockProviderEventSignature`, non-scannable `buildSimulatedQrDisplay`).
-  - `db/migrations/0006_simulated_qr_lifecycle.sql` (additive): extends `collection_review_items` (`late_success_after_expiry`, resolution columns/CHECK, relaxed currency CHECK for mismatched non-PHP evidence, `INSERT` must start `open`, active `treasurer` `UPDATE` policy + immutability trigger); creates 4 `FORCE ROW LEVEL SECURITY` tables (`mock_provider_accounts`, `payment_attempts`, `verified_provider_payments`, `provider_events`), anti-oracle `SECURITY DEFINER` helpers (`is_active_provider_context`, `has_active_provider_context_for_org`), monotonic/immutability triggers (incl. active provider account check and immutable `paid` receipt links), and additive provider RLS policies on `memberships`, `obligations`, `postings`, `allocations`, `receipts`, `posting_audit_events`, and `collection_review_items`.
-  - `src/lib/db.ts` (`withProviderEventTx`), `src/lib/authorization.ts` (`review:triage` active), `src/lib/collections.ts` (`postVerifiedSimulatedQrInTx`, `resolveOrganizationReviewItem`), `src/lib/qr-payments.ts` (attempt advisory lock, cross-attempt payment reuse guard, non-PHP currency preservation, idempotent replay hydration, rollback recovery), `src/lib/seed-01f.ts`, `scripts/seed-01f.ts`, `package.json` (`db:seed:01f`).
-  - 5 `force-dynamic` API routes with `Cache-Control: no-store, private, max-age=0` and `Vary: Cookie`: `POST /api/organizations/[orgId]/payments/qr/attempts`, `GET`/`DELETE /api/organizations/[orgId]/payments/qr/attempts/[attemptId]`, `POST .../return`, `POST /api/providers/mock-qr/events` (HMAC-only, no Origin/session cookie), and `GET`/`POST /api/organizations/[orgId]/reviews`.
-  - UI: `src/app/pay/qr/[attemptId]/page.tsx`, `src/app/reviews/page.tsx`, updated `src/app/dues/page.tsx` (`"Pay (simulated QR)"`), `src/components/AppShell.tsx` (`01F` banner, `/reviews` link), `src/app/page.tsx`, and `src/app/globals.css` (`.qr-pattern`, `td .field` mobile `min-width`).
-  - Tests: `tests/01f.test.ts` (`4/4` incl. Carbon regression tests) + independent `tests/acceptance/01f.test.ts` (`17/17`, authored by `Gemini Helium (High)` subagent).
+- **01F committed locally** at `b8ab647` / checkpoint `094fc17` (simulated QR payment lifecycle, local deterministic mock provider, immutable evidence/events, monotonic attempt state transitions, and treasurer-scoped `review:triage`; `PAY-02`, not pushed).
+- **01G committed and verified** at `15c7a44`:
+  - `tests/01g-rehearsal.test.ts` (all 10 mandatory rehearsal cases across Org A and reversed Org B + `backupAndRestore` into `catalina_01a_restore_test` + snapshot equality + cash/QR replay idempotency).
+  - Live Orca embedded browser rehearsal (`Chrome/156.0.8078.159 Electron/45.8.2`, desktop `1254x892` and mobile `390x844`): caught and fixed `busyAction`/`busyId` stuck-button bug in `src/app/pay/qr/[attemptId]/page.tsx` and `src/app/reviews/page.tsx`. Zero console errors, zero mobile overflow across all 4 routes, visible `3px` focus ring.
+  - `docs/01g-rehearsal-and-phase-02-interface.md` (measured timings, §6 matrix, Phase 02 Loyverse transfer interface, fresh-operator walkthrough by read-only `Gemini Helium (High)`).
+  - Superseded by [phase-01-handoff.md](phase-01-handoff.md).
 
 ## Current Task
 
-**01F committed locally at `b8ab647`.** Ready to execute `01G` (combined rehearsal, Orca browser checks, backup/restore replay, fresh-reviewer operator walkthrough, Phase 02 interface, and Phase 01 handoff).
+**Superseded by `plans/phase-01-handoff.md` (Phase 01 complete at `15c7a44`).**
 
 ## Repository State
 
-Branch `phase-01-organization-payments` at `b8ab647` (`origin/main` at `abfcbb3`; `01E` at `2771feb` / `2290364`, `01F` at `b8ab647`, not pushed):
-- Committed in `b8ab647` (24 files): `package.json`, `docs/01c-authorization-matrix.md`, `docs/01f-simulated-qr-lifecycle.md`, `db/migrations/0006_simulated_qr_lifecycle.sql`, `src/lib/{authorization,collections,db,qr-provider,qr-payments,seed-01f}.ts`, `scripts/seed-01f.ts`, `src/app/api/organizations/[orgId]/payments/qr/attempts/{route,[attemptId]/route,[attemptId]/return/route}.ts`, `src/app/api/providers/mock-qr/events/route.ts`, `src/app/api/organizations/[orgId]/reviews/route.ts`, `src/app/pay/qr/[attemptId]/page.tsx`, `src/app/reviews/page.tsx`, `src/app/dues/page.tsx`, `src/components/AppShell.tsx`, `src/app/page.tsx`, `src/app/globals.css`, `tests/01f.test.ts`, `tests/acceptance/01f.test.ts`.
-- Untouched: `AGENTS.md`, `db/migrations/0001_init.sql`..`0005_cash_collection_and_receipts.sql`, `db/seed.sql`, `src/lib/seed-01b.ts`..`seed-01e.ts`, `comparison/*`.
+Branch `phase-01-organization-payments` at `15c7a44` (`01E` at `2771feb` / `2290364`, `01F` at `b8ab647` / `094fc17`, `01G` at `15c7a44`), closure artifacts finalized in this commit:
+- Untouched: `AGENTS.md`, `db/migrations/0001_init.sql`..`0006_simulated_qr_lifecycle.sql`, `db/seed.sql`, `src/lib/seed-01b.ts`..`seed-01f.ts`, `comparison/*`.
 
 ## Verification Evidence
 
@@ -70,7 +67,7 @@ Unchanged from `01A`-`01D`: Windows `10.0.26300`, Node `v22.24.0`, npm `10.9.9`,
 
 ## Next Action
 
-Execute `01G` (combined rehearsal, Orca embedded browser checks, backup/restore replay, fresh-reviewer operator walkthrough, Phase 02 interface, and Phase 01 handoff).
+Begin Phase 02 planning using `plans/phase-01-handoff.md` and `docs/01g-rehearsal-and-phase-02-interface.md`.
 
 ## Do Not Repeat
 

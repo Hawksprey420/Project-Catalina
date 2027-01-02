@@ -116,6 +116,7 @@ export default function ReviewsPage() {
     setLoaded(false)
     setActiveOrgId('')
     setNotes({})
+    setBusyId(null)
     setError(null)
     setStatusMessage(null)
     loadReviews()
@@ -157,6 +158,7 @@ export default function ReviewsPage() {
         return next
       })
       setStatusMessage(`Review item ${reviewItemId} marked resolved.`)
+      setBusyId(null)
       await loadReviews()
     } catch {
       if (seq === loadSeqRef.current) {

@@ -123,6 +123,7 @@ export default function QrAttemptPage() {
     setAttempt(null)
     setSimulatedQr(null)
     setActiveOrgId('')
+    setBusyAction(null)
     setError(null)
     setStatusMessage(null)
     loadAttempt()
@@ -151,6 +152,7 @@ export default function QrAttemptPage() {
         data.message ??
           'Return recorded without verified provider evidence. Your balance remains unchanged.',
       )
+      setBusyAction(null)
       await loadAttempt()
     } catch {
       if (seq === loadSeqRef.current) {
@@ -183,6 +185,7 @@ export default function QrAttemptPage() {
         return
       }
       setStatusMessage('Simulated QR attempt cancelled. No payment was posted.')
+      setBusyAction(null)
       await loadAttempt()
     } catch {
       if (seq === loadSeqRef.current) {
